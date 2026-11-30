@@ -103,6 +103,15 @@ def test_a_run_that_stops_before_its_first_output_keeps_nothing():
     np.testing.assert_array_equal(sim.times, [0.0])
 
 
+def test_an_interrupted_run_is_the_sims_run():
+    sim = _sim()
+    sim.add_hook(_raise_at(35, KeyboardInterrupt(), once=True))
+    with pytest.warns(UserWarning), pytest.raises(KeyboardInterrupt):
+        sim.run(**RUN)
+    with pytest.raises(RuntimeError, match=r"^This Sim has already run\. Make a new Sim to run again\.$"):
+        sim.run(**RUN)
+
+
 def test_warnings_made_errors_dont_replace_the_interrupt():
     sim = _sim()
     sim.add_hook(_raise_at(35, KeyboardInterrupt()))

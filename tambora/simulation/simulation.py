@@ -222,7 +222,7 @@ class Sim(_ParticleView):
     output_dir : str or path, optional
         Directory to write the run to, one file per output, instead of keeping it
         in memory; the accessors then read the files. It must not hold a run
-        already, and a Sim with an output_dir runs once. Default: None (in memory).
+        already. Default: None (in memory).
         ``Sim.load(path)`` reads the run back.
     t0 : float, optional
         Time of the initial conditions. The Sim's clock starts here, and ``run`` goes
@@ -606,8 +606,7 @@ class Sim(_ParticleView):
             (default) picks a sensible set (currently ``('energy',)``). Pass a
             name or sequence of names (e.g. ``('energy',)``) to choose
             explicitly, or ``False`` to attach none. It fires at each output.
-            Each run replaces the
-            monitor the previous run attached. Ignored if you already added
+            Ignored if you already added
             your own ``ConservationMonitor``; read the results from
             ``sim.monitor``.
 
@@ -616,20 +615,23 @@ class Sim(_ParticleView):
         - Self-gravity is computed by the Sim's solver (see ``Sim(solver=...)``), with the
           particles' softening (see ``add_particles`` and ``eps``).
 
-        - Running again starts from the initial conditions, replaces the previous
-          run's outputs, and resets every hook's records (see ``Hook.reset``).
-
         - If the run stops early (Ctrl-C, or an error in a hook or a force), the outputs
           recorded up to then are kept and the error is raised again. falcON aborting the
           whole process (e.g. on NaN positions) can't be caught, so nothing is kept then.
 
-        - A Sim made with ``output_dir`` runs once. A Sim from ``Sim.load`` can't run.
+        - A Sim runs once, even if the run stopped early. Make a new Sim to run again.
+          A Sim from ``Sim.load`` can't run.
 
         - A run that stops before its first output leaves nothing in the directory.
         """
         if self._loaded:
             raise RuntimeError(f"This Sim was loaded from {self._output_dir!r} and can't run. "
                                "Make a new Sim to run again.")
+        if self._has_run:
+            if self._output_dir is not None:
+                raise RuntimeError(f"This Sim has already run into {self._output_dir!r}. "
+                                   "Make a new Sim with another output_dir.")
+            raise RuntimeError("This Sim has already run. Make a new Sim to run again.")
         solver = self._self_gravity_force
         t0 = self._t0
         if t_end < t0 and dt > 0:

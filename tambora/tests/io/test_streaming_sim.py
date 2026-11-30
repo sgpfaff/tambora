@@ -295,26 +295,6 @@ def test_the_steps_and_settings_go_with_the_outputs():
     assert sim._run_settings is None
 
 
-def test_a_rerun_replaces_the_steps_and_settings():
-    sim = _sim()
-    sim.run(**RUN)
-    sim.run(**{**RUN, 'dt_out': 0.1})
-    np.testing.assert_array_equal(sim._steps, [0, 10, 20])
-    assert sim._run_settings['dt_out'] == 0.1
-
-
-def test_a_failed_rerun_that_recorded_nothing_keeps_the_last_runs_steps_and_settings():
-    sim = _sim()
-    stop = _Stop(at=-1, every=1)
-    sim.add_hook(stop)
-    sim.run(**RUN)
-    settings, steps, times = sim._run_settings, sim._steps, sim.times
-    stop.at = 0
-    with pytest.raises(RuntimeError, match="stopped by the test"):
-        sim.run(**{**RUN, 'dt_out': 0.1})
-    assert sim._run_settings is settings and sim._steps is steps and sim.times is times
-
-
 # --- a directory that holds a run is refused (Q8), others are used ------------------- #
 
 @pytest.mark.parametrize("taken", [RUN_FILE, snapshot_name(0), snapshot_name(3) + '.123-0badc0de.tmp'])
@@ -415,6 +395,15 @@ def test_a_rerun_after_the_outputs_were_cleared_is_still_refused(tmp_path):
     files = _files(tmp_path / 'run')
     sim._clear_outputs()
     with pytest.raises(FileExistsError, match="already holds a run"):
+        sim.run(**RUN)
+    assert _files(tmp_path / 'run') == files
+
+
+def test_a_streamed_sim_runs_once(tmp_path):
+    sim = _sim(output_dir=tmp_path / 'run')
+    sim.run(**RUN)
+    files = _files(tmp_path / 'run')
+    with pytest.raises(RuntimeError, match=r"^This Sim has already run into '.*run'\. Make a new Sim with another output_dir\.$"):
         sim.run(**RUN)
     assert _files(tmp_path / 'run') == files
 

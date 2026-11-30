@@ -710,6 +710,15 @@ def test_a_bad_softening_is_refused(eps, error):
         _two_components(eps_a=eps)
 
 
+def test_a_sim_runs_once():
+    sim = _two_components(eps_a=0.1, eps_b=0.1)
+    _quick_run(sim)
+    times, settings = sim.times, sim._run_settings
+    with pytest.raises(RuntimeError, match=r"^This Sim has already run\. Make a new Sim to run again\.$"):
+        _quick_run(sim)
+    assert sim.times is times and sim._run_settings is settings
+
+
 def test_clearing_the_outputs_goes_back_to_before_the_run():
     sim = _two_components(eps_a=0.1, eps_b=0.1)
     _quick_run(sim)
@@ -3010,29 +3019,6 @@ class TestDefaultMonitors:
         assert len(sim.hooks) == 1
         assert "ConservationMonitor" in r
         assert "t = 0 -> 2 Gyr" in r
-
-    @pytest.mark.parametrize("off", [False, None, (), []])
-    def test_a_rerun_without_monitors_drops_the_default_one(self, off):
-        sim = self._sim()
-        self._run(sim)
-        self._run(sim, monitors=off)
-        assert sim.monitor is None and sim._auto_monitor is None
-        assert sim.hooks == ()
-
-    def test_a_rerun_with_monitors_attaches_one_after_a_run_without(self):
-        sim = self._sim()
-        self._run(sim, monitors=False)
-        self._run(sim)
-        assert sim.monitor.t == list(sim.times)
-
-    def test_each_run_attaches_its_own_default_monitor(self):
-        sim = self._sim()
-        self._run(sim)
-        first, first_t = sim.monitor, list(sim.monitor.t)
-        self._run(sim)
-        assert sim.monitor is not first and first.t == first_t
-        assert len(sim.hooks) == 1
-        assert sim.monitor.t == list(sim.times)
 
     @pytest.mark.parametrize("monitors", ['auto', False, ('energy',)])
     def test_your_own_monitor_wins_whatever_monitors_says(self, monitors):
