@@ -404,7 +404,7 @@ def test_a_directory_filled_after_the_check_is_still_refused_by_the_writer(tmp_p
     with pytest.raises(FileExistsError, match=r"already holds a run \(run.h5\)\.$"):
         sim.run(**RUN)
     assert _files(tmp_path / 'run') == files
-    assert sim._run_settings is None
+    assert sim._run_settings is None and sim.hooks == ()
     np.testing.assert_array_equal(sim._steps, [0])
 
 

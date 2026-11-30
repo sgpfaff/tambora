@@ -271,7 +271,6 @@ class Sim(_ParticleView):
         self._not_saved = [] # external forces added with save_with_run=False
         self._loaded = False # made by Sim.load: can't run
         self._hooks = [] # hooks run during integration
-        self._auto_monitor = None # the ConservationMonitor the last run attached itself
 
     def _ti(self, t=None, index=None):
         """Snapshot index of output time *t* [Gyr] or position *index*; None for every snapshot."""
@@ -422,21 +421,6 @@ class Sim(_ParticleView):
         self._velocities = self._init_vel.reshape(1, N, 3)
         self._times = np.array([self._t0])
         self._steps = np.array([0])
-
-    def _clear_outputs(self):
-        """Back to the initial conditions, as before ``run()``."""
-        N = self._mass.shape[0]
-        if self._init_pos is None:      # i.e., use the first output in a loaded Sim
-            self._init_pos, self._init_vel = self._positions[0], self._velocities[0]
-        self._positions = self._init_pos.reshape(1, N, 3)
-        self._velocities = self._init_vel.reshape(1, N, 3)
-        self._times = np.array([self._t0])
-        self._steps = np.array([0])
-        self._cached_self_acc = None
-        self._cached_self_pot = None
-        self._run_settings = None
-        self._run_forces = None
-        self._has_run = False
 
     def _run_in_output_dir(self):
         """The first of a run's files in this Sim's output_dir, or None."""
@@ -674,14 +658,11 @@ class Sim(_ParticleView):
             'forces': [record['label'] for record in force_records],
         }
 
-        # Every check passed: only now change the Sim.
-        self._hooks[:] = [h for h in self._hooks if h is not self._auto_monitor]
-        self._auto_monitor = monitor
-        if monitor is not None:
-            self._hooks.append(monitor)
-        run_settings['hooks'] = {'names': [type(h).__name__ for h in self._hooks],
-                                 'every': [h.every for h in self._hooks]}
-        for hook in self._hooks:
+        # Every check passed. The Sim takes the run's hooks with its outputs.
+        hooks = self._hooks + ([] if monitor is None else [monitor])
+        run_settings['hooks'] = {'names': [type(h).__name__ for h in hooks],
+                                 'every': [h.every for h in hooks]}
+        for hook in hooks:
             hook.reset()
         if self._output_dir is None:
             recorder = _MemoryRecorder()
@@ -701,14 +682,14 @@ class Sim(_ParticleView):
                     return_self_gravity_pot = cache_self_gravity_pot,
                     return_self_gravity_acc = cache_self_gravity_acc,
                     slices = self._slices,
-                    hooks = self._hooks,
+                    hooks = hooks,
                     progress = progress,
                     eps = self._eps if np.isnan(self._eps).any() else self._softening(everyone=True),
                     recorder = recorder,
                 )
         except BaseException:
             if recorder.n:
-                self._keep_outputs(recorder, run_settings, force_records)
+                self._keep_outputs(recorder, run_settings, force_records, hooks)
                 try:
                     warnings.warn(f"The run stopped early: the {recorder.n} outputs up to "
                                   f"t = {self._times[-1]:g} Gyr are kept.", stacklevel=2)
@@ -717,15 +698,16 @@ class Sim(_ParticleView):
             else:
                 recorder.abandon()
             raise
-        self._keep_outputs(recorder, run_settings, force_records)
+        self._keep_outputs(recorder, run_settings, force_records, hooks)
 
-    def _keep_outputs(self, recorder, run_settings, force_records):
-        """Take the outputs *recorder* holds, and the settings and forces of the run that made them, as this Sim's."""
+    def _keep_outputs(self, recorder, run_settings, force_records, hooks):
+        """Take the outputs *recorder* holds, and the settings, forces and hooks of the run that made them, as this Sim's."""
         (self._positions, self._velocities, self._times,
          self._cached_self_acc, self._cached_self_pot) = recorder.outputs()
         self._steps = np.array(recorder.steps[:len(self._times)], dtype=np.int64)
         self._run_settings = run_settings
         self._run_forces = force_records
+        self._hooks[:] = hooks
         self._has_run = True
 
     def _settings(self, run_settings):
@@ -808,8 +790,7 @@ class Sim(_ParticleView):
         from ..dynamics.hooks import ConservationMonitor
         if monitors is False or monitors is None:
             return None
-        if any(isinstance(hook, ConservationMonitor) and hook is not self._auto_monitor
-               for hook in self._hooks):
+        if any(isinstance(hook, ConservationMonitor) for hook in self._hooks):
             return None
         if isinstance(monitors, str):
             track = ('energy',) if monitors == 'auto' else (monitors,)

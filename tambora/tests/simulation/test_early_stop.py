@@ -94,12 +94,13 @@ def test_an_interrupt_from_inside_a_force_keeps_the_outputs(full):
 
 def test_a_run_that_stops_before_its_first_output_keeps_nothing():
     sim = _sim()
-    sim.add_hook(_raise_at(0, ValueError("at t0")))
+    raiser = _raise_at(0, ValueError("at t0"))
+    sim.add_hook(raiser)
     with warnings.catch_warnings():
         warnings.simplefilter('error')                 # no "stopped early" warning either
         with pytest.raises(ValueError, match="at t0"):
-            sim.run(**RUN)
-    assert not sim._has_run
+            sim.run(**{**RUN, 'monitors': 'auto'})
+    assert not sim._has_run and sim.hooks == (raiser,)
     np.testing.assert_array_equal(sim.times, [0.0])
 
 
