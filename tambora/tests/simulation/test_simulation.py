@@ -150,7 +150,8 @@ def test_add_component_after_run():
                       vel=COMP1_VEL, 
                       mass=COMP1_MASS, eps=0.0)
     sim.run(t_end=1., dt=0.5, dt_out=0.5)
-    with pytest.raises(RuntimeError, match="Cannot add components after run()"):
+    with pytest.raises(RuntimeError, match=r"^This Sim has run, so its particles are fixed\. Use "
+                                           r"Sim\.from_snapshot\(sim, t=\.\.\.\) to go on with more particles\.$"):
         sim.add_particles(name='comp2',
                         pos=COMP2_POS, 
                         vel=COMP2_VEL, 
@@ -712,7 +713,8 @@ def test_a_sim_runs_once():
     sim = _two_components(eps_a=0.1, eps_b=0.1)
     _quick_run(sim)
     times, settings = sim.times, sim._run_settings
-    with pytest.raises(RuntimeError, match=r"^This Sim has already run\. Make a new Sim to run again\.$"):
+    with pytest.raises(RuntimeError, match=r"^This Sim has already run\. Make a new Sim to run again, or use "
+                                           r"Sim\.from_snapshot\(sim, t=\.\.\.\) to go on from one of its outputs\.$"):
         _quick_run(sim)
     assert sim.times is times and sim._run_settings is settings
 
@@ -924,7 +926,8 @@ def test_add_force_after_run_is_refused(force):
     sim = _two_components(eps_a=0.1, eps_b=0.1)
     _quick_run(sim)
     energy = sim.system_energy(index=-1)
-    with pytest.raises(RuntimeError, match=r"Cannot add forces after run\(\)"):
+    with pytest.raises(RuntimeError, match=r"^This Sim has run, so its forces are fixed\. Use "
+                                           r"Sim\.from_snapshot\(sim, t=\.\.\.\) to go on with other forces\.$"):
         sim.add_force(force())
     assert sim._conserv_ext_force.members == [] and sim._base_ext_force.members == []
     assert sim.system_energy(index=-1) == energy
@@ -2653,7 +2656,8 @@ class TestAddHook:
     def test_add_hook_after_run_raises(self):
         sim = Sim()
         sim._has_run = True                     # simulate a completed run
-        with pytest.raises(RuntimeError, match="Cannot add hooks after run()"):
+        with pytest.raises(RuntimeError, match=r"^This Sim has run, so its hooks are fixed\. Use "
+                                               r"Sim\.from_snapshot\(sim, t=\.\.\.\) to go on with other hooks\.$"):
             sim.add_hook(_StubHook())
 
     # -- input validation: fail fast at add_hook, not deep inside the run --

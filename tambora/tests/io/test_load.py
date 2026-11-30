@@ -116,7 +116,9 @@ def test_loading_a_run_adds_its_potential_again_and_names_the_forces_it_cant(tmp
 def test_a_loaded_sim_refuses_a_force_added_afterwards(tmp_path, force):
     _with_forces(_sim(output_dir=tmp_path / 'run')).run(**RUN)
     sim = Sim.load(tmp_path / 'run', forces=[_Drag()])
-    with pytest.raises(RuntimeError, match=r"Cannot add forces to a loaded Sim. Pass them to Sim.load as forces="):
+    with pytest.raises(RuntimeError, match=r"^This Sim was loaded, so its forces are fixed\. Pass forces the run "
+                                           r"couldn't save to Sim\.load as forces=\[\.\.\.\]\. Use "
+                                           r"Sim\.from_snapshot\(sim, t=\.\.\.\) to go on with other forces\.$"):
         sim.add_force(force())
     assert len(sim._conserv_ext_force.members + sim._base_ext_force.members) == 2
 
@@ -262,11 +264,12 @@ def test_a_loaded_sim_cant_run_again_or_take_particles_or_hooks(tmp_path):
     files = _files(tmp_path / 'run')
     sim = _load(tmp_path / 'run')
     assert sim.monitor is None and sim.hooks == ()
-    with pytest.raises(RuntimeError, match=r"This Sim was loaded from .* and can't run\. Make a new Sim"):
+    with pytest.raises(RuntimeError, match=r"^This Sim was loaded from '.*run' and can't run\. Use "
+                                           r"Sim\.from_snapshot\(sim, t=\.\.\.\) to go on from one of its outputs\.$"):
         sim.run(**RUN)
-    with pytest.raises(RuntimeError, match="after run"):
+    with pytest.raises(RuntimeError, match="^This Sim has run, so its particles are fixed"):
         sim.add_particles(np.zeros((1, 3)), np.zeros((1, 3)), np.ones(1), name='c')
-    with pytest.raises(RuntimeError, match="after run"):
+    with pytest.raises(RuntimeError, match="^This Sim has run, so its hooks are fixed"):
         sim.add_hook(_Note(every=1))
     assert _files(tmp_path / 'run') == files
     shutil.rmtree(tmp_path / 'run')
