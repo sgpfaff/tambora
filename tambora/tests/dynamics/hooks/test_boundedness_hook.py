@@ -19,6 +19,7 @@ The replay these accessors sit on (``reconstruct_mask``) and the physics they
 report (``bound_mask``) are tested in ``tests/dynamics/test_boundedness.py``.
 """
 
+import re
 import warnings
 
 import numpy as np
@@ -383,6 +384,62 @@ def test_counting_accessors_accept_explicit_times():
     np.testing.assert_array_equal(bh.n_bound([1.0]), [1])
     np.testing.assert_allclose(bh.fraction([1.0]), [0.5])
     np.testing.assert_array_equal(bh.n_unbound([1.0]), [1])
+
+
+# =============================================================================
+# BoundednessHook.nearest_t -- the fire nearest a time
+# =============================================================================
+
+def _fired_at(times):
+    return _drive([[True, True]] * len(times), times=times)[0]
+
+
+def test_nearest_t_gives_the_nearest_fire():
+    bh = _fired_at([0.0, 0.5, 1.0])
+    assert bh.nearest_t(0.2) == 0.0
+    assert bh.nearest_t(0.3) == 0.5
+    assert type(bh.nearest_t(0.3)) is float
+
+
+def test_nearest_t_of_a_fire_time_is_that_time():
+    bh = _fired_at([0.1 * k for k in range(5)])      # 0.30000000000000004 among them
+    for t in bh.t:
+        assert bh.nearest_t(t) == t
+    assert bh.nearest_t(0.3) == bh.t[3]
+
+
+def test_nearest_t_takes_ints_and_numpy_numbers():
+    bh = _fired_at([0.0, 0.5, 1.0])
+    assert bh.nearest_t(1) == 1.0
+    assert bh.nearest_t(np.int64(1)) == 1.0
+    assert bh.nearest_t(np.float32(0.6)) == 0.5
+
+
+def test_nearest_t_allows_round_off_at_the_ends():
+    bh = _fired_at([0.0, 0.5, 1.0])
+    assert bh.nearest_t(1.0 + 1e-15) == 1.0
+    assert bh.nearest_t(-1e-15) == 0.0
+
+
+@pytest.mark.parametrize("t", [1.5, -0.1])
+def test_nearest_t_outside_the_fires_is_refused(t):
+    bh = _fired_at([0.0, 0.5, 1.0])
+    with pytest.raises(ValueError, match=re.escape(f"t={t} Gyr is outside the hook's fires, which cover 0 to 1 Gyr.")):
+        bh.nearest_t(t)
+
+
+@pytest.mark.parametrize("t", [[0.0, 0.5], np.array([0.0, 0.5]), '0.5', True])
+def test_nearest_t_takes_one_number(t):
+    bh = _fired_at([0.0, 0.5, 1.0])
+    with pytest.raises(TypeError, match="t must be a number. Got"):
+        bh.nearest_t(t)
+
+
+def test_nearest_t_on_fires_backwards_in_time():
+    bh = _fired_at([1.0, 0.99, 0.98])
+    assert bh.nearest_t(0.982) == 0.98
+    with pytest.raises(ValueError, match="cover 0.98 to 1 Gyr"):
+        bh.nearest_t(1.01)
 
 
 # =============================================================================

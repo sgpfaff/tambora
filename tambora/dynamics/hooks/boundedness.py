@@ -11,9 +11,11 @@ be derived from booleans, so they are opted into with ``track=(...)`` and stored
 per fire.
 """
 
+import numbers
 import numpy as np
 from .base import Hook
 from ..diagnostics import _check_solver, reconstruct_mask
+from ..integration.integrate import _t_slack
 
 
 # User-facing names for the two flip directions, mapped to the integer codes the
@@ -296,6 +298,29 @@ class BoundednessHook(Hook):
             if te <= t:
                 out[idx] = te if direction == -1 else np.nan
         return out
+
+    def nearest_t(self, t):
+        """
+        The fire time nearest *t* [Gyr].
+
+        Parameters
+        ----------
+        t : float
+            A time within the hook's fires [Gyr].
+
+        Returns
+        -------
+        float
+            The element of ``bh.t`` nearest *t*.
+        """
+        if isinstance(t, bool) or not isinstance(t, numbers.Real):
+            raise TypeError(f"t must be a number. Got {type(t).__name__}.")
+        times = np.asarray(self.t)
+        lo, hi = min(times[0], times[-1]), max(times[0], times[-1])     # dt < 0 runs backwards
+        slack = _t_slack(t)
+        if not lo - slack <= t <= hi + slack:
+            raise ValueError(f"t={t} Gyr is outside the hook's fires, which cover {lo:g} to {hi:g} Gyr.")
+        return float(times[np.argmin(np.abs(times - t))])
 
     def transition_times(self, direction=None):
         """
