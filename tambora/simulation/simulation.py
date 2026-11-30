@@ -370,7 +370,8 @@ class Sim(_ParticleView):
         vel = np.asarray(vel, dtype=np.float64) * KMS_TO_KPCGYR
         mass = np.array(mass, dtype=np.float64)
         if self._has_run:
-            raise RuntimeError("Cannot add components after run()")
+            raise RuntimeError("This Sim has run, so its particles are fixed. "
+                               "Use Sim.from_snapshot(sim, t=...) to go on with more particles.")
         if name is None:
             i = len(self._slices)
             while f'component{i}' in self._slices:
@@ -467,9 +468,12 @@ class Sim(_ParticleView):
             (e.g. it holds a lambda). It's kept by its label.
         '''
         if self._loaded:
-            raise RuntimeError("Cannot add forces to a loaded Sim. Pass them to Sim.load as forces=[...].")
+            raise RuntimeError("This Sim was loaded, so its forces are fixed. Pass forces the run couldn't "
+                               "save to Sim.load as forces=[...]. "
+                               "Use Sim.from_snapshot(sim, t=...) to go on with other forces.")
         if self._has_run:
-            raise RuntimeError("Cannot add forces after run().")
+            raise RuntimeError("This Sim has run, so its forces are fixed. "
+                               "Use Sim.from_snapshot(sim, t=...) to go on with other forces.")
         if not isinstance(force, Force):
             force = ExternalPotential(force)
         self._add_force(force)
@@ -603,19 +607,22 @@ class Sim(_ParticleView):
           recorded up to then are kept and the error is raised again. falcON aborting the
           whole process (e.g. on NaN positions) can't be caught, so nothing is kept then.
 
-        - A Sim runs once, even if the run stopped early. Make a new Sim to run again.
-          A Sim from ``Sim.load`` can't run.
+        - A Sim runs once, even if the run stopped early. Make a new Sim to run again,
+          or use ``Sim.from_snapshot`` to go on from one of its outputs. A Sim from
+          ``Sim.load`` can't run.
 
         - A run that stops before its first output leaves nothing in the directory.
         """
         if self._loaded:
             raise RuntimeError(f"This Sim was loaded from {self._output_dir!r} and can't run. "
-                               "Make a new Sim to run again.")
+                               "Use Sim.from_snapshot(sim, t=...) to go on from one of its outputs.")
         if self._has_run:
+            again = ("Make a new Sim to run again, "
+                     "or use Sim.from_snapshot(sim, t=...) to go on from one of its outputs.")
             if self._output_dir is not None:
-                raise RuntimeError(f"This Sim has already run into {self._output_dir!r}. "
-                                   "Make a new Sim with another output_dir.")
-            raise RuntimeError("This Sim has already run. Make a new Sim to run again.")
+                raise RuntimeError(f"This Sim has already run into {self._output_dir!r}. {again} "
+                                   "Give it another output_dir.")
+            raise RuntimeError(f"This Sim has already run. {again}")
         solver = self._self_gravity_force
         t0 = self._t0
         if t_end < t0 and dt > 0:
@@ -760,7 +767,8 @@ class Sim(_ParticleView):
         from ..dynamics.hooks import Hook
         from ..dynamics.hooks.base import _check_every
         if self._has_run:
-            raise RuntimeError("Cannot add hooks after run()")
+            raise RuntimeError("This Sim has run, so its hooks are fixed. "
+                               "Use Sim.from_snapshot(sim, t=...) to go on with other hooks.")
         if not isinstance(hook, Hook):
             raise TypeError(f"hook must be a Hook, e.g. ConservationMonitor(every=10) or a subclass of Hook. "
                             f"Got {type(hook).__name__!r}.")
@@ -1525,7 +1533,8 @@ class Sim(_ParticleView):
           particles, forces and hooks can be added.
         """
         if not isinstance(sim, Sim):
-            raise TypeError(f"sim must be a Sim. Got {type(sim).__name__!r}.")
+            load = " Load a saved run with Sim.load(path) first." if isinstance(sim, (str, os.PathLike)) else ""
+            raise TypeError(f"sim must be a Sim. Got {type(sim).__name__!r}.{load}")
         if t is None and index is None:
             raise TypeError("Give t or index, e.g. t=2.0 or index=-1.")
         if sim._mass is None:

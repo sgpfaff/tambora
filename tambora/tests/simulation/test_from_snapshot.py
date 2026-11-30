@@ -195,8 +195,12 @@ def test_an_output_that_isnt_one_is_refused(pick, error, match):
         Sim.from_snapshot(_ran(), **pick)
 
 
-def test_only_a_sim_with_particles_is_taken():
-    with pytest.raises(TypeError, match=r"^sim must be a Sim\. Got 'str'\.$"):
-        Sim.from_snapshot('runs/a', index=-1)
+def test_only_a_sim_with_particles_is_taken(tmp_path):
+    for path in ('runs/a', tmp_path):
+        with pytest.raises(TypeError, match=rf"^sim must be a Sim\. Got '{type(path).__name__}'\. "
+                                            r"Load a saved run with Sim\.load\(path\) first\.$"):
+            Sim.from_snapshot(path, index=-1)
+    with pytest.raises(TypeError, match=r"^sim must be a Sim\. Got 'int'\.$"):
+        Sim.from_snapshot(3, index=-1)
     with pytest.raises(ValueError, match=r"^The Sim has no particles to start from\.$"):
         Sim.from_snapshot(Sim(solver=DirectSum()), index=-1)

@@ -391,7 +391,9 @@ def test_a_streamed_sim_runs_once(tmp_path):
     sim = _sim(output_dir=tmp_path / 'run')
     sim.run(**RUN)
     files = _files(tmp_path / 'run')
-    with pytest.raises(RuntimeError, match=r"^This Sim has already run into '.*run'\. Make a new Sim with another output_dir\.$"):
+    with pytest.raises(RuntimeError, match=r"^This Sim has already run into '.*run'\. Make a new Sim to run again, "
+                                           r"or use Sim\.from_snapshot\(sim, t=\.\.\.\) to go on from one of its "
+                                           r"outputs\. Give it another output_dir\.$"):
         sim.run(**RUN)
     assert _files(tmp_path / 'run') == files
 

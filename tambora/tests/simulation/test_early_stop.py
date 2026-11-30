@@ -109,7 +109,7 @@ def test_an_interrupted_run_is_the_sims_run():
     sim.add_hook(_raise_at(35, KeyboardInterrupt(), once=True))
     with pytest.warns(UserWarning), pytest.raises(KeyboardInterrupt):
         sim.run(**RUN)
-    with pytest.raises(RuntimeError, match=r"^This Sim has already run\. Make a new Sim to run again\.$"):
+    with pytest.raises(RuntimeError, match=r"^This Sim has already run\. Make a new Sim to run again"):
         sim.run(**RUN)
 
 
