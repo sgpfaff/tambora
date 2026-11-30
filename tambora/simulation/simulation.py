@@ -1478,6 +1478,84 @@ class Sim(_ParticleView):
                           "was to make. The run stopped early, or is still running.", stacklevel=2)
         return sim
 
+    @classmethod
+    def from_snapshot(cls, sim, t=None, *, index=None, output_dir=None, solver=_UNSET):
+        """
+        A new Sim that starts from one of *sim*'s outputs.
+
+        Parameters
+        ----------
+        sim : Sim
+            The Sim to start from. It may have run, been loaded, or not run yet.
+        t : float, optional
+            The output's time [Gyr]. Give ``t`` or ``index``.
+        index : int, optional
+            The output's position, e.g. -1 for the last.
+        output_dir : str or path, optional
+            As for ``Sim(output_dir=...)``. Default: None (in memory).
+        solver : SelfGravityForce or None, optional
+            The new Sim's solver. Default: *sim*'s.
+
+        Returns
+        -------
+        Sim
+
+        Raises
+        ------
+        TypeError
+            If *sim* isn't a Sim, or neither or both of ``t`` and ``index`` are given.
+        ValueError
+            If ``t`` isn't an output time, if *sim* has no particles, or if the new Sim
+            has self-gravity and some particles have no softening.
+        IndexError
+            If ``index`` is out of range.
+        RuntimeError
+            If *sim*'s solver couldn't be loaded and ``solver`` isn't given.
+        FileExistsError
+            If ``output_dir`` already holds a run.
+
+        Notes
+        -----
+        - Copied: the particles at that output, with their components, masses and
+          softening; the external forces, and which aren't saved with a run; the solver.
+        - The forces and the solver are the same objects as *sim*'s, not copies. Pass
+          ``solver`` for a solver of its own.
+        - Not copied: hooks, ``output_dir`` and the outputs.
+        - The new Sim's clock starts at the output's time. It hasn't run, so
+          particles, forces and hooks can be added.
+        """
+        if not isinstance(sim, Sim):
+            raise TypeError(f"sim must be a Sim. Got {type(sim).__name__!r}.")
+        if t is None and index is None:
+            raise TypeError("Give t or index, e.g. t=2.0 or index=-1.")
+        if sim._mass is None:
+            raise ValueError("The Sim has no particles to start from.")
+        i = sim._ti(t=t, index=index)
+        if solver is _UNSET:
+            solver = sim._self_gravity_force
+            if solver is None:
+                raise RuntimeError("The run's self-gravity solver couldn't be loaded. "
+                                   "Pass solver=... to make a Sim from it.")
+        new = cls(solver=solver, output_dir=output_dir, t0=float(sim._times[i]))
+        if (not isinstance(new._self_gravity_force, NullSelfGravity)
+                and np.isnan(sim._eps).any()):
+            raise ValueError("Some of the Sim's particles have no softening, which self-gravity needs. "
+                             "Pass solver=None.")
+        new._slices = dict(sim._slices)
+        new._mass, new._eps = sim._mass.copy(), sim._eps.copy()
+        new._init_pos, new._init_vel = sim._positions[i].copy(), sim._velocities[i].copy()
+        N = new._mass.shape[0]
+        new._positions = new._init_pos.reshape(1, N, 3)
+        new._velocities = new._init_vel.reshape(1, N, 3)
+        new._times = np.array([new._t0])
+        new._steps = np.array([0])
+        for force in sim._conserv_ext_force.members + sim._base_ext_force.members:
+            new._add_force(force)
+            if not any(force is f for f in sim._not_saved):
+                new._warn_if_not_savable(force, stacklevel=2)
+        new._not_saved = list(sim._not_saved)
+        return new
+
     # --- Output to external formats -------------------------------------------------------
 
     def to_galpy_orbit(self, t):
