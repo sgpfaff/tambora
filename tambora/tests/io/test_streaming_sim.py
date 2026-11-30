@@ -184,7 +184,8 @@ def test_run_h5_lists_the_hooks_the_run_had():
     sim.add_hook(_Note(every=5))
     sim.run(**RUN)
     assert sim._run_settings['hooks']['names'] == ['_Note', 'ConservationMonitor']
-    sim._clear_outputs()                            # the Sim can run again
+    sim = _sim()
+    sim.add_hook(_Note(every=5))
     sim.run(**RUN, monitors=False)
     assert sim._run_settings['hooks'] == {'names': ['_Note'], 'every': [5]}
 
@@ -290,29 +291,6 @@ def test_the_steps_and_settings_go_with_the_outputs():
     np.testing.assert_array_equal(sim._steps, [0])
     sim.run(**RUN)
     assert sim._run_settings['n_steps'] == 20 and len(sim._steps) == 5
-    sim._clear_outputs()
-    np.testing.assert_array_equal(sim._steps, [0])
-    assert sim._run_settings is None
-
-
-def test_a_rerun_replaces_the_steps_and_settings():
-    sim = _sim()
-    sim.run(**RUN)
-    sim.run(**{**RUN, 'dt_out': 0.1})
-    np.testing.assert_array_equal(sim._steps, [0, 10, 20])
-    assert sim._run_settings['dt_out'] == 0.1
-
-
-def test_a_failed_rerun_that_recorded_nothing_keeps_the_last_runs_steps_and_settings():
-    sim = _sim()
-    stop = _Stop(at=-1, every=1)
-    sim.add_hook(stop)
-    sim.run(**RUN)
-    settings, steps, times = sim._run_settings, sim._steps, sim.times
-    stop.at = 0
-    with pytest.raises(RuntimeError, match="stopped by the test"):
-        sim.run(**{**RUN, 'dt_out': 0.1})
-    assert sim._run_settings is settings and sim._steps is steps and sim.times is times
 
 
 # --- a directory that holds a run is refused (Q8), others are used ------------------- #
@@ -409,25 +387,25 @@ def test_a_run_into_a_directory_another_sim_filled_is_refused_and_changes_nothin
     np.testing.assert_array_equal(second.times, [0.0])
 
 
-def test_a_rerun_after_the_outputs_were_cleared_is_still_refused(tmp_path):
+def test_a_streamed_sim_runs_once(tmp_path):
     sim = _sim(output_dir=tmp_path / 'run')
     sim.run(**RUN)
     files = _files(tmp_path / 'run')
-    sim._clear_outputs()
-    with pytest.raises(FileExistsError, match="already holds a run"):
+    with pytest.raises(RuntimeError, match=r"^This Sim has already run into '.*run'\. Make a new Sim with another output_dir\.$"):
         sim.run(**RUN)
     assert _files(tmp_path / 'run') == files
 
 
 def test_a_directory_filled_after_the_check_is_still_refused_by_the_writer(tmp_path, monkeypatch):
     sim = _sim(output_dir=tmp_path / 'run')
-    sim.run(**RUN)
-    files, times, steps, settings = _files(tmp_path / 'run'), sim.times, sim._steps, sim._run_settings
+    _sim(output_dir=tmp_path / 'run').run(**RUN)
+    files = _files(tmp_path / 'run')
     monkeypatch.setattr(simulation_module, 'existing_run', lambda directory: None)
     with pytest.raises(FileExistsError, match=r"already holds a run \(run.h5\)\.$"):
         sim.run(**RUN)
     assert _files(tmp_path / 'run') == files
-    assert sim.times is times and sim._steps is steps and sim._run_settings is settings
+    assert sim._run_settings is None and sim.hooks == ()
+    np.testing.assert_array_equal(sim._steps, [0])
 
 
 # --- every file reaches the disk ----------------------------------------------------- #

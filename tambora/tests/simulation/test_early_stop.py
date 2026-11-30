@@ -94,22 +94,33 @@ def test_an_interrupt_from_inside_a_force_keeps_the_outputs(full):
 
 def test_a_run_that_stops_before_its_first_output_keeps_nothing():
     sim = _sim()
-    sim.add_hook(_raise_at(0, ValueError("at t0")))
+    raiser = _raise_at(0, ValueError("at t0"))
+    sim.add_hook(raiser)
     with warnings.catch_warnings():
         warnings.simplefilter('error')                 # no "stopped early" warning either
         with pytest.raises(ValueError, match="at t0"):
-            sim.run(**RUN)
-    assert not sim._has_run
+            sim.run(**{**RUN, 'monitors': 'auto'})
+    assert not sim._has_run and sim.hooks == (raiser,)
     np.testing.assert_array_equal(sim.times, [0.0])
 
 
-def test_a_rerun_after_an_interrupt_runs_normally(full):
+def test_an_interrupted_run_is_the_sims_run():
     sim = _sim()
     sim.add_hook(_raise_at(35, KeyboardInterrupt(), once=True))
     with pytest.warns(UserWarning), pytest.raises(KeyboardInterrupt):
         sim.run(**RUN)
-    sim.run(**RUN)
-    _assert_first_outputs_match(sim, full, len(full.times))
+    with pytest.raises(RuntimeError, match=r"^This Sim has already run\. Make a new Sim to run again\.$"):
+        sim.run(**RUN)
+
+
+def test_a_run_that_stopped_before_its_first_output_can_run_without_its_monitor():
+    sim = _sim()
+    raiser = _raise_at(0, ValueError("at t0"), once=True)
+    sim.add_hook(raiser)
+    with pytest.raises(ValueError, match="at t0"):
+        sim.run(**{**RUN, 'monitors': 'auto'})
+    sim.run(**RUN)                                  # without a monitor
+    assert sim.hooks == (raiser,)
 
 
 def test_warnings_made_errors_dont_replace_the_interrupt():
