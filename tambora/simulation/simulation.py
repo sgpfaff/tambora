@@ -128,15 +128,6 @@ def _check_output_dir(output_dir, name='output_dir'):
     return path
 
 
-def _hook_dedup_key(hook):
-    """A hook's configuration-identity key, or ``None`` if it opts out of dedup.
-
-    Bare callables (e.g. a plain function) have no ``_dedup_key`` and so always
-    opt out; ``Hook`` subclasses return ``None`` by default until they override.
-    """
-    getter = getattr(hook, "_dedup_key", None)
-    return getter() if callable(getter) else None
-
 
 def _render_table(headers, rows, align=None):
     """Render a Unicode box-drawn table as a list of lines.
@@ -213,11 +204,9 @@ def _warn_not_saved(label, error, stacklevel):
                   "Pass save_with_run=False to skip saving it.", stacklevel=stacklevel + 1)
 
 
-def _cadence_label(cadence):
-    """Readable label for a cadence, including its interval where it has one."""
-    name = type(cadence).__name__
-    n = getattr(cadence, "n", None)
-    return f"{name}({n})" if n is not None else name
+def _every_label(every):
+    """How often a hook with this ``every`` fires, for the Sim's repr."""
+    return "every step" if every == 1 else f"every {every} steps"
 
 
 class Sim(_ParticleView):
@@ -281,7 +270,7 @@ class Sim(_ParticleView):
         self._base_ext_force = _CompositePlain([]) # non-conservative external forces
         self._not_saved = [] # external forces added with save_with_run=False
         self._loaded = False # made by Sim.load: can't run
-        self._hooks = [] # (Hook, Cadence) pairs run during integration
+        self._hooks = [] # hooks run during integration
         self._auto_monitor = None # the ConservationMonitor the last run attached itself
 
     def _ti(self, t=None, index=None):
@@ -616,7 +605,8 @@ class Sim(_ParticleView):
             :class:`~tambora.dynamics.hooks.ConservationMonitor`. ``'auto'``
             (default) picks a sensible set (currently ``('energy',)``). Pass a
             name or sequence of names (e.g. ``('energy',)``) to choose
-            explicitly, or ``False`` to attach none. Each run replaces the
+            explicitly, or ``False`` to attach none. It fires at each output.
+            Each run replaces the
             monitor the previous run attached. Ignored if you already added
             your own ``ConservationMonitor``; read the results from
             ``sim.monitor``.
@@ -659,12 +649,12 @@ class Sim(_ParticleView):
             if check is not None:
                 check()
         monitors = _check_monitors(monitors)
-        monitor = self._default_monitor(monitors)
         taken = self._run_in_output_dir()
         if taken:
             raise FileExistsError(f"{self._output_dir!r} already holds a run ({taken}), which this run "
                                   "would overwrite. Make a new Sim with another output_dir, or delete the old run.")
         n_steps, _, steps_per_output = _count_steps(dt, dt_out, t0, t_end)
+        monitor = self._default_monitor(monitors, every=steps_per_output)
         forces = self._conserv_ext_force.members + self._base_ext_force.members
         force_records = _force_records(forces, self._not_saved)
         if self._output_dir is not None:    # warned when added, unless it changed since
@@ -683,16 +673,14 @@ class Sim(_ParticleView):
         }
 
         # Every check passed: only now change the Sim.
-        self._hooks[:] = [(h, c) for h, c in self._hooks if h is not self._auto_monitor]
+        self._hooks[:] = [h for h in self._hooks if h is not self._auto_monitor]
         self._auto_monitor = monitor
         if monitor is not None:
-            self._hooks.append((monitor, monitor.default_cadence))
-        run_settings['hooks'] = {'names': [type(h).__name__ for h, _ in self._hooks],
-                                 'cadences': [_cadence_label(c) for _, c in self._hooks]}
-        from ..dynamics.hooks import Hook
-        for hook, _ in self._hooks:
-            if isinstance(hook, Hook):
-                hook.reset()
+            self._hooks.append(monitor)
+        run_settings['hooks'] = {'names': [type(h).__name__ for h in self._hooks],
+                                 'every': [h.every for h in self._hooks]}
+        for hook in self._hooks:
+            hook.reset()
         if self._output_dir is None:
             recorder = _MemoryRecorder()
         else:
@@ -756,22 +744,19 @@ class Sim(_ParticleView):
 
     # --- Hooks -----------------------------------------------------------------------------------
 
-    def add_hook(self, hook, cadence=None):
+    def add_hook(self, hook):
         '''
         Register a hook to run during integration.
 
-        A hook is a callable ``hook(state)`` receiving a ``StepState`` view of
-        the simulation at the current step. Results are typically accumulated on
+        A hook is called as ``hook(state)`` with a ``StepState`` view of the
+        simulation at the current step. Results are typically accumulated on
         the hook object for inspection after ``run()``.
 
         Parameters
         ----------
-        hook : callable
-            The hook to run. Subclass ``tambora.dynamics.hooks.Hook`` for a hook
-            with a ``default_cadence``, or pass any bare callable.
-        cadence : Cadence, optional
-            When the hook fires. If None, uses the hook's ``default_cadence`` if
-            it has one, otherwise ``EveryOutput()``.
+        hook : Hook
+            The hook to run, e.g. ``ConservationMonitor(every=10)`` or a subclass
+            of ``tambora.dynamics.hooks.Hook``. It fires every ``hook.every`` steps.
 
         Returns
         -------
@@ -782,35 +767,35 @@ class Sim(_ParticleView):
         RuntimeError
             If the simulation has already been run.
         TypeError
-            If ``hook`` is not callable, or the resolved ``cadence`` (supplied or
-            from the hook's ``default_cadence``) is not a ``Cadence`` instance.
+            If ``hook`` is not a ``Hook``, or has no ``every``.
         ValueError
             If this exact hook instance has already been registered, or if an
             equivalently-configured hook is already registered (see the hook's
             ``_dedup_key``).
         '''
-        from ..dynamics.hooks import EveryOutput, Cadence
+        from ..dynamics.hooks import Hook
+        from ..dynamics.hooks.base import _check_every
         if self._has_run:
             raise RuntimeError("Cannot add hooks after run()")
-        if not callable(hook):
-            raise TypeError(f"hook must be callable, got {type(hook).__name__!r}.")
-        if any(existing is hook for existing, _ in self._hooks):
+        if not isinstance(hook, Hook):
+            raise TypeError(f"hook must be a Hook, e.g. ConservationMonitor(every=10) or a subclass of Hook. "
+                            f"Got {type(hook).__name__!r}.")
+        if getattr(hook, 'every', None) is None:
+            raise TypeError(f"{type(hook).__name__} has no every. "
+                            "Call super().__init__(every=...) in its __init__.")
+        _check_every(hook.every)
+        if any(existing is hook for existing in self._hooks):
             raise ValueError("This hook instance is already registered. Construct a "
                              "separate instance to run it more than once.")
-        key = _hook_dedup_key(hook)
-        if key is not None and any(_hook_dedup_key(h) == key for h, _ in self._hooks):
+        key = hook._dedup_key()
+        if key is not None and any(h._dedup_key() == key for h in self._hooks):
             # two hooks with equal non-None keys are duplicates.
             raise ValueError(
                 f"An equivalently-configured {type(hook).__name__} is already "
                 f"registered. Change its configuration, or reuse the existing hook.")
-        if cadence is None:
-            cadence = getattr(hook, "default_cadence", None) or EveryOutput()
-        if not isinstance(cadence, Cadence):
-            raise TypeError(f"cadence must be a Cadence instance, got "
-                            f"{type(cadence).__name__!r}.")
-        self._hooks.append((hook, cadence))
+        self._hooks.append(hook)
 
-    def _default_monitor(self, monitors):
+    def _default_monitor(self, monitors, every):
         '''This run's default ``ConservationMonitor``, or None (called from ``run``).
 
         ``monitors`` is ``'auto'`` (default is currently ``('energy',)``),
@@ -822,17 +807,17 @@ class Sim(_ParticleView):
         if monitors is False or monitors is None:
             return None
         if any(isinstance(hook, ConservationMonitor) and hook is not self._auto_monitor
-               for hook, _ in self._hooks):
+               for hook in self._hooks):
             return None
         if isinstance(monitors, str):
             track = ('energy',) if monitors == 'auto' else (monitors,)
         else:
             track = tuple(monitors)
-        return ConservationMonitor(track=track) if track else None
+        return ConservationMonitor(track=track, every=every) if track else None
 
     @property
     def hooks(self):
-        '''Registered ``(hook, cadence)`` pairs, in registration order.
+        '''Registered hooks, in registration order.
 
         Read-only: returns a shallow copy, so the returned sequence cannot be
         used to add or remove hooks. Use ``add_hook`` for that.
@@ -849,7 +834,7 @@ class Sim(_ParticleView):
             sim.monitor.drift['energy'][-1]
         '''
         from ..dynamics.hooks import ConservationMonitor
-        for hook, _ in self._hooks:
+        for hook in self._hooks:
             if isinstance(hook, ConservationMonitor):
                 return hook
         return None
@@ -907,9 +892,9 @@ class Sim(_ParticleView):
         lines.append("")
 
         # -- hooks --
-        hook_rows = [(type(h).__name__, _cadence_label(c)) for h, c in self._hooks]
+        hook_rows = [(type(h).__name__, _every_label(h.every)) for h in self._hooks]
         _section("Hooks",
-                 _render_table(["hook", "cadence"], hook_rows) if hook_rows else None)
+                 _render_table(["hook", "fires"], hook_rows) if hook_rows else None)
 
         return "\n".join(lines)
 

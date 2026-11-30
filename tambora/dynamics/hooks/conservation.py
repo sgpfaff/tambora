@@ -18,7 +18,6 @@ undefined).
 import numpy as np
 
 from .base import Hook
-from .cadence import EveryOutput
 
 
 # -- per-quantity reductions and their scales --------------------------------
@@ -54,6 +53,8 @@ class ConservationMonitor(Hook):
     track : sequence of str, optional
         Conserved quantities to monitor. Currently available: ``'energy'``.
         Default ``('energy',)``.
+    every : int
+        Fire every this many steps.
 
     Attributes
     ----------
@@ -67,15 +68,14 @@ class ConservationMonitor(Hook):
 
     Examples
     --------
-    >>> mon = ConservationMonitor()               # doctest: +SKIP
+    >>> mon = ConservationMonitor(every=10)       # doctest: +SKIP
     >>> sim.add_hook(mon)                         # doctest: +SKIP
     >>> sim.run(t_end=1., dt=0.01, dt_out=0.1)    # doctest: +SKIP
     >>> mon.drift['energy'][-1]                   # doctest: +SKIP
     """
 
-    default_cadence = EveryOutput()
-
-    def __init__(self, track=('energy',)):
+    def __init__(self, track=('energy',), *, every):
+        super().__init__(every=every)
         track = tuple(track)
         if not track:
             raise ValueError("track must name at least one conserved quantity.")

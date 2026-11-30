@@ -13,7 +13,6 @@ per fire.
 
 import numpy as np
 from .base import Hook
-from .cadence import EveryOutput
 from ..diagnostics import _check_solver, reconstruct_mask
 
 
@@ -51,9 +50,6 @@ _REDUCTIONS = {
 class BoundednessHook(Hook):
     """Track boundedness of a component over time.
 
-    A particle is bound if its specific energy in the component's COM frame is
-    negative (i.e. bound to the component *in isolation*).
-
     Parameters
     ----------
     component : str
@@ -72,6 +68,8 @@ class BoundednessHook(Hook):
     max_iter : int, optional
         Maximum unbinding iterations (must match across hooks to share the cached
         ``bound_mask``).
+    every : int
+        Fire every this many steps.
 
     Attributes
     ----------
@@ -85,12 +83,16 @@ class BoundednessHook(Hook):
         Prefer the ``transitions`` / ``release_time`` accessors over reading this
         directly; they take readable direction names (``'unbound'`` /
         ``'bound'``) and handle rebinding correctly.
+
+    Notes
+    -----
+    -   A particle is bound if its specific energy in the component's COM frame is
+    negative (i.e. bound to the component *in isolation*).
     """
 
-    default_cadence = EveryOutput()
-
     def __init__(self, component, track=(), capture_transitions=(),
-                 solver=None, eps=None, max_iter=50):
+                 solver=None, eps=None, max_iter=50, *, every):
+        super().__init__(every=every)
         for name in track:
             if name not in _REDUCTIONS:
                 raise ValueError(

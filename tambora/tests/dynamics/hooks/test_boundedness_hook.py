@@ -44,7 +44,7 @@ def _all(n):
 # uses. The two must agree on who is unbound, or one of them is lying.
 
 def _hook(initial, events, t):
-    bh = BoundednessHook('sat', eps=0.01)
+    bh = BoundednessHook('sat', eps=0.01, every=1)
     bh.initial_mask, bh.events, bh.t = np.asarray(initial), events, t
     return bh
 
@@ -166,7 +166,7 @@ def _drive(masks, times=None, comp=None, **hook_kw):
     times = range(len(masks)) if times is None else times
     if comp is None:
         comp = _FakeComponent(np.zeros((n, 3)), np.zeros((n, 3)), np.ones(n))
-    bh = BoundednessHook('sat', eps=0.01, **hook_kw)
+    bh = BoundednessHook('sat', eps=0.01, every=1, **hook_kw)
     state = None
     for t, m in zip(times, masks):
         state = _FakeState(float(t), m, comp)
@@ -219,7 +219,7 @@ def test_initial_mask_is_not_a_live_view_of_the_solver_output():
     # rewrite the history in place.
     mask = np.array([True, True, True])
     comp = _FakeComponent(np.zeros((3, 3)), np.zeros((3, 3)), np.ones(3))
-    bh = BoundednessHook('sat', eps=0.01)
+    bh = BoundednessHook('sat', eps=0.01, every=1)
     bh(_FakeState(0.0, mask, comp))
     mask[:] = False                            # solver reuses the buffer
     np.testing.assert_array_equal(bh.initial_mask, [True, True, True])
@@ -233,6 +233,12 @@ def test_reset_clears_the_records():
     np.testing.assert_array_equal(bh.initial_mask, [True, False])
     assert bh.events == []
     assert len(bh.com) == 1
+
+
+def test_every_is_required_and_kept():
+    with pytest.raises(TypeError, match="every"):
+        BoundednessHook('c')
+    assert BoundednessHook('c', every=3).every == 3
 
 
 # --- tracked reductions and captured payloads -------------------------------
@@ -280,29 +286,29 @@ def test_captured_payload_is_a_snapshot_not_a_live_reference():
 
 def test_unknown_track_quantity_raises():
     with pytest.raises(ValueError, match='track quantity'):
-        BoundednessHook('sat', eps=0.01, track=('com', 'nonsense'))
+        BoundednessHook('sat', eps=0.01, track=('com', 'nonsense'), every=1)
 
 
 def test_unknown_capture_raises():
     with pytest.raises(ValueError, match='capture'):
-        BoundednessHook('sat', eps=0.01, capture_transitions=('acc',))
+        BoundednessHook('sat', eps=0.01, capture_transitions=('acc',), every=1)
 
 
 def test_dedup_key_distinguishes_meaningful_config():
-    base = BoundednessHook('sat', eps=0.01)
-    assert base._dedup_key() == BoundednessHook('sat', eps=0.01)._dedup_key()
-    for other in (BoundednessHook('host', eps=0.01),
-                  BoundednessHook('sat', eps=0.02),
-                  BoundednessHook('sat', eps=0.01, track=('com',)),
-                  BoundednessHook('sat', eps=0.01, capture_transitions=('pos',)),
-                  BoundednessHook('sat', eps=0.01, solver=DirectSum())):
+    base = BoundednessHook('sat', eps=0.01, every=1)
+    assert base._dedup_key() == BoundednessHook('sat', eps=0.01, every=1)._dedup_key()
+    for other in (BoundednessHook('host', eps=0.01, every=1),
+                  BoundednessHook('sat', eps=0.02, every=1),
+                  BoundednessHook('sat', eps=0.01, track=('com',), every=1),
+                  BoundednessHook('sat', eps=0.01, capture_transitions=('pos',), every=1),
+                  BoundednessHook('sat', eps=0.01, solver=DirectSum(), every=1)):
         assert base._dedup_key() != other._dedup_key()
 
 
 def test_hooks_given_the_same_solver_object_are_duplicates():
     solver = DirectSum()
-    a, b = BoundednessHook('sat', solver=solver), BoundednessHook('sat', solver=solver)
-    assert a._dedup_key() == b._dedup_key() != BoundednessHook('sat', solver=DirectSum())._dedup_key()
+    a, b = BoundednessHook('sat', solver=solver, every=1), BoundednessHook('sat', solver=solver, every=1)
+    assert a._dedup_key() == b._dedup_key() != BoundednessHook('sat', solver=DirectSum(), every=1)._dedup_key()
 
 
 def test_the_hook_asks_for_the_mask_with_its_solver():
@@ -320,7 +326,7 @@ def test_the_hook_asks_for_the_mask_with_its_solver():
 ], ids=['a name', 'method', 'theta'])
 def test_the_hook_takes_a_solver_object_only(kwargs, message):
     with pytest.raises(TypeError, match=message):
-        BoundednessHook('sat', **kwargs)
+        BoundednessHook('sat', every=1, **kwargs)
 
 
 # =============================================================================

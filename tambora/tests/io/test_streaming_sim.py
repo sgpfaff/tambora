@@ -13,7 +13,7 @@ from galpy import potential as gp
 
 from tambora.dynamics import DirectSum, FalcON
 from tambora.dynamics.forces.Force import Force
-from tambora.dynamics.hooks import EveryOutput, EveryStep, Hook
+from tambora.dynamics.hooks import Hook
 from tambora.io import run_files
 from tambora.io.run_files import RUN_FILE, _read_settings, _SnapshotArray, snapshot_name
 from tambora.simulation import Sim
@@ -52,7 +52,8 @@ def _settings(directory):
 
 class _Stop(Hook):
     """Raises at step *at*."""
-    def __init__(self, at):
+    def __init__(self, at, every):
+        super().__init__(every=every)
         self.at = at
 
     def __call__(self, state):
@@ -61,7 +62,8 @@ class _Stop(Hook):
 
 
 class _Steps(Hook):
-    def __init__(self):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
         self.steps = []
 
     def reset(self):
@@ -92,7 +94,7 @@ def test_a_streamed_run_is_the_run_kept_in_memory_bit_for_bit(tmp_path, run):
 def test_a_run_that_stops_early_keeps_the_same_outputs_streamed_as_in_memory(tmp_path):
     disk, memory = _sim(output_dir=tmp_path / 'run'), _sim()
     for sim in (disk, memory):
-        sim.add_hook(_Stop(at=12), EveryStep())
+        sim.add_hook(_Stop(at=12, every=1))
         with pytest.warns(UserWarning, match="stopped early: the 3 outputs"), \
                 pytest.raises(RuntimeError, match="stopped by the test"):
             sim.run(**RUN)
@@ -109,13 +111,13 @@ def test_a_streamed_run_that_stops_before_its_first_output_leaves_no_run_behind(
             raise stop("stopped by the test")
     (tmp_path / 'notes.txt').write_text('mine')
     sim = _sim(output_dir=tmp_path)
-    hook = _StopAtStart()
-    sim.add_hook(hook, EveryStep())
+    hook = _StopAtStart(every=1)
+    sim.add_hook(hook)
     with pytest.raises(stop, match="stopped by the test"):
         sim.run(**RUN)
     assert os.listdir(tmp_path) == ['notes.txt']
     assert not sim._has_run
-    sim._hooks.remove((hook, sim._hooks[0][1]))
+    sim._hooks.remove(hook)
     sim.run(**RUN)              # the directory is free again
     assert (tmp_path / snapshot_name(len(sim.times) - 1)).exists()
 
@@ -146,7 +148,7 @@ def test_run_h5_holds_the_components_particles_and_run_settings(tmp_path):
         't0': 0.0, 't_end': 1.0, 'dt': 0.01, 'dt_out': 0.05, 'n_steps': 100, 'steps_per_output': 5,
         'integrator': {'class': 'Leapfrog'}, 'self_gravity': {'method': 'falcON', 'class': 'FalcON', 'kernel': 1, 'theta': 0.6},
         'cache_self_gravity_acc': True, 'cache_self_gravity_pot': True, 'monitors': 'auto', 'forces': [],
-        'hooks': {'names': ['ConservationMonitor'], 'cadences': ['EveryOutput']}}
+        'hooks': {'names': ['ConservationMonitor'], 'every': [5]}}
     assert all(type(settings['run'][k]) is float for k in ('t0', 't_end', 'dt', 'dt_out'))
     with h5py.File(tmp_path / 'run' / RUN_FILE, 'r') as f:
         assert (f.attrs['expected_outputs'], f.attrs['n_particles']) == (21, 50)
@@ -160,37 +162,37 @@ class _Drag(Force):
         return -0.1 * vel
 
 
-def _note(state):
-    pass
+class _Note(Hook):
+    def __call__(self, state):
+        pass
 
 
 def test_run_h5_lists_the_forces_and_hooks_as_repr_does(tmp_path):
     sim = _sim(output_dir=tmp_path / 'run')
     sim.add_force(_Drag())
     sim.add_force([gp.NFWPotential(ro=8, vo=220), gp.MiyamotoNagaiPotential(ro=8, vo=220)])
-    sim.add_hook(_note, EveryStep())
+    sim.add_hook(_Note(every=1))
     sim.run(**RUN)
     assert _settings(tmp_path / 'run')['run'] == sim._run_settings
     assert sim._run_settings['forces'] == ['ExternalPotential(NFWPotential+MiyamotoNagaiPotential)', '_Drag']
-    assert sim._run_settings['hooks'] == {'names': ['function', 'ConservationMonitor'],
-                                          'cadences': ['EveryStep', 'EveryOutput']}
+    assert sim._run_settings['hooks'] == {'names': ['_Note', 'ConservationMonitor'], 'every': [1, 5]}
     assert all(label in repr(sim) for label in sim._run_settings['forces'] + sim._run_settings['hooks']['names'])
 
 
 def test_run_h5_lists_the_hooks_the_run_had():
     sim = _sim()
-    sim.add_hook(_note)
+    sim.add_hook(_Note(every=5))
     sim.run(**RUN)
-    assert sim._run_settings['hooks']['names'] == ['function', 'ConservationMonitor']
+    assert sim._run_settings['hooks']['names'] == ['_Note', 'ConservationMonitor']
     sim._clear_outputs()                            # the Sim can run again
     sim.run(**RUN, monitors=False)
-    assert sim._run_settings['hooks'] == {'names': ['function'], 'cadences': ['EveryOutput']}
+    assert sim._run_settings['hooks'] == {'names': ['_Note'], 'every': [5]}
 
 
 def test_a_run_without_forces_or_hooks_lists_none(tmp_path):
     sim = _sim(output_dir=tmp_path / 'run')
     sim.run(**RUN, monitors=False)
-    assert sim._run_settings['forces'] == [] and sim._run_settings['hooks'] == {'names': [], 'cadences': []}
+    assert sim._run_settings['forces'] == [] and sim._run_settings['hooks'] == {'names': [], 'every': []}
     assert _settings(tmp_path / 'run')['run'] == sim._run_settings
 
 
@@ -273,8 +275,8 @@ def test_an_unset_softening_is_recorded_as_nan(tmp_path):
 @pytest.mark.parametrize("streamed", [False, True])
 def test_each_output_keeps_the_step_that_made_it(tmp_path, streamed):
     sim = _sim(output_dir=tmp_path / 'run') if streamed else _sim()
-    hook = _Steps()
-    sim.add_hook(hook, EveryOutput())
+    hook = _Steps(every=5)
+    sim.add_hook(hook)
     sim.run(**RUN)
     assert sim._steps.dtype == np.int64
     np.testing.assert_array_equal(sim._steps, hook.steps)
@@ -303,8 +305,8 @@ def test_a_rerun_replaces_the_steps_and_settings():
 
 def test_a_failed_rerun_that_recorded_nothing_keeps_the_last_runs_steps_and_settings():
     sim = _sim()
-    stop = _Stop(at=-1)
-    sim.add_hook(stop, EveryStep())
+    stop = _Stop(at=-1, every=1)
+    sim.add_hook(stop)
     sim.run(**RUN)
     settings, steps, times = sim._run_settings, sim._steps, sim.times
     stop.at = 0
@@ -392,7 +394,7 @@ def test_the_options_are_keyword_only(tmp_path):
 
 def test_a_run_into_a_directory_another_sim_filled_is_refused_and_changes_nothing(tmp_path):
     first, second = _sim(output_dir=tmp_path / 'run'), _sim(output_dir=tmp_path / 'run')
-    hook = _Steps()
+    hook = _Steps(every=1)
     second.add_hook(hook)
     hook.steps = ['before']
     solver = second._self_gravity_force
@@ -402,7 +404,7 @@ def test_a_run_into_a_directory_another_sim_filled_is_refused_and_changes_nothin
         second.run(**RUN)
     assert _files(tmp_path / 'run') == files
     assert second._self_gravity_force is solver and second.monitor is None
-    assert hook.steps == ['before'] and second.hooks == ((hook, second.hooks[0][1]),)
+    assert hook.steps == ['before'] and second.hooks == (hook,)
     assert not second._has_run and second._run_settings is None
     np.testing.assert_array_equal(second.times, [0.0])
 
