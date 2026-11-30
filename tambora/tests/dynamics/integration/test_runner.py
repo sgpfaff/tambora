@@ -578,7 +578,7 @@ def test_a_hook_fires_during_run_with_step_state():
 
     sim = Sim(solver=None)
     sim.add_particles(np.zeros((4, 3)), np.zeros((4, 3)), np.ones(4), name='c')
-    sim.add_hook(_Record())              # no every -> at each output
+    sim.add_hook(_Record(every=1))
 
     sim.run(t_end=1.0, dt=0.5, dt_out=0.5, progress=False)
 
@@ -610,7 +610,7 @@ class _TimeRecordingField(_ExtCons):
 
 class _Times(Hook):
     """Records the time of each fire."""
-    def __init__(self, every=None):
+    def __init__(self, every):
         super().__init__(every=every)
         self.t = []
 
@@ -619,7 +619,11 @@ class _Times(Hook):
 
 
 def _run_recording_times(t0, t_end, dt, dt_out, every=None):
-    """Run one particle; return the snapshot times, the times hooks saw, and the times forces saw."""
+    """Run one particle; return the snapshot times, the times hooks saw, and the times forces saw.
+
+    The hook fires every *every* steps, or at each output if *every* is None.
+    """
+    every = _count_steps(dt, dt_out, t0, t_end)[2] if every is None else every
     hook, field = _Times(every=every), _TimeRecordingField()
     _, _, ts_out, _, _ = _runner(np.zeros((1, 3)), np.zeros((1, 3)), np.ones(1), Leapfrog(),
                                  NullSelfGravity(), _CompositeConservative([field]), NullForce(),
@@ -669,7 +673,7 @@ class TestStepClock:
         monkeypatch.setattr(StepState, 'bound_mask', scripted)
         sim = Sim(solver=None)
         sim.add_particles(np.zeros((3, 3)), np.zeros((3, 3)), np.ones(3), name='c')
-        bh = BoundednessHook('c', eps=0.01)
+        bh = BoundednessHook('c', eps=0.01, every=round(self.dt_out / self.dt))
         sim.add_hook(bh)
         sim.run(t_end=0.1, dt=self.dt, dt_out=self.dt_out, progress=False, monitors=False)
 
@@ -849,5 +853,5 @@ def test_each_output_is_recorded_after_the_hooks_due_at_its_step():
 
     _runner(np.zeros((1, 3)), np.ones((1, 3)), np.ones(1), Leapfrog(), NullSelfGravity(),
             _CompositeConservative([]), NullForce(), t0=0.0, t_end=1.0, dt=0.1, dt_out=0.2, progress=False,
-            hooks=[LogHook()], recorder=OrderRecorder())
+            hooks=[LogHook(every=2)], recorder=OrderRecorder())
     assert log == [(kind, step) for step in (0, 2, 4, 6, 8, 10) for kind in ('hook', 'record')]

@@ -52,7 +52,7 @@ def _settings(directory):
 
 class _Stop(Hook):
     """Raises at step *at*."""
-    def __init__(self, at, every=None):
+    def __init__(self, at, every):
         super().__init__(every=every)
         self.at = at
 
@@ -62,7 +62,8 @@ class _Stop(Hook):
 
 
 class _Steps(Hook):
-    def __init__(self):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
         self.steps = []
 
     def reset(self):
@@ -180,12 +181,12 @@ def test_run_h5_lists_the_forces_and_hooks_as_repr_does(tmp_path):
 
 def test_run_h5_lists_the_hooks_the_run_had():
     sim = _sim()
-    sim.add_hook(_Note())
+    sim.add_hook(_Note(every=5))
     sim.run(**RUN)
     assert sim._run_settings['hooks']['names'] == ['_Note', 'ConservationMonitor']
     sim._clear_outputs()                            # the Sim can run again
     sim.run(**RUN, monitors=False)
-    assert sim._run_settings['hooks'] == {'names': ['_Note'], 'every': [0]}
+    assert sim._run_settings['hooks'] == {'names': ['_Note'], 'every': [5]}
 
 
 def test_a_run_without_forces_or_hooks_lists_none(tmp_path):
@@ -274,7 +275,7 @@ def test_an_unset_softening_is_recorded_as_nan(tmp_path):
 @pytest.mark.parametrize("streamed", [False, True])
 def test_each_output_keeps_the_step_that_made_it(tmp_path, streamed):
     sim = _sim(output_dir=tmp_path / 'run') if streamed else _sim()
-    hook = _Steps()
+    hook = _Steps(every=5)
     sim.add_hook(hook)
     sim.run(**RUN)
     assert sim._steps.dtype == np.int64
@@ -393,7 +394,7 @@ def test_the_options_are_keyword_only(tmp_path):
 
 def test_a_run_into_a_directory_another_sim_filled_is_refused_and_changes_nothing(tmp_path):
     first, second = _sim(output_dir=tmp_path / 'run'), _sim(output_dir=tmp_path / 'run')
-    hook = _Steps()
+    hook = _Steps(every=1)
     second.add_hook(hook)
     hook.steps = ['before']
     solver = second._self_gravity_force

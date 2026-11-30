@@ -513,7 +513,7 @@ def test_a_hook_gets_a_components_own_gravity_with_its_own_softening(solver):
     class _Record(Hook):
         def __call__(self, state):
             seen.setdefault('acc', state.b.self_gravity(include_all_components=False))
-    sim.add_hook(_Record())
+    sim.add_hook(_Record(every=1))
     _quick_run(sim)
     expected = solver.acc(COMP2_POS, COMP2_MASS * 1e6, eps=sim.b.eps())
     np.testing.assert_array_equal(seen['acc'], expected)
@@ -558,7 +558,7 @@ def test_in_a_hook_gravity_computed_again_needs_a_softening():
                 with pytest.raises(ValueError, match="Softening isn't set"):
                     view.self_gravity(include_all_components=everyone, solver=DirectSum())
             seen['a'] = state.a.self_gravity(include_all_components=False, solver=DirectSum())
-    sim.add_hook(_Check())
+    sim.add_hook(_Check(every=1))
     _quick_run(sim)
     pos, mass = sim.pos(t=0, return_internal=True), sim.mass
     a = sim._slices['a']
@@ -577,8 +577,8 @@ def test_hooks_get_the_particles_softening_and_unbind_with_it(monkeypatch):
         def __call__(self, state):
             seen.setdefault('eps', (state.eps().copy(), state.b.eps().copy()))
             seen.setdefault('mask', state.bound_mask('b'))
-    sim.add_hook(_Record())
-    bounded = BoundednessHook('b')
+    sim.add_hook(_Record(every=1))
+    bounded = BoundednessHook('b', every=1)
     sim.add_hook(bounded)
     _quick_run(sim)
     np.testing.assert_array_equal(seen['eps'][0], sim.eps())
@@ -596,7 +596,7 @@ def test_a_boundedness_hook_unbinds_with_the_solver_it_is_given():
             return super().potential(pos, mass, eps)
     calls = []
     sim = _two_components(eps_a=0.1, eps_b=0.05)
-    bounded = BoundednessHook('b', solver=Counting())
+    bounded = BoundednessHook('b', solver=Counting(), every=1)
     sim.add_hook(bounded)
     _quick_run(sim)
     assert len(calls) >= len(bounded.t) > 0 and calls[0] == COMP2_NPTS
@@ -2369,9 +2369,10 @@ def test_external_acc_uses_physical_time():
 # --- add_hook ----------------------------------------------------------------------------------- #
 
 class _StubHook(Hook):
-    """Minimal concrete Hook. It doesn't call ``Hook.__init__``."""
+    """Minimal concrete Hook, firing every step."""
 
     def __init__(self):
+        super().__init__(every=1)
         self.steps = []          # step index of every fire
         self.times = []          # ... and the time, so cadence can be checked
 
@@ -2386,7 +2387,7 @@ class _KeyedHook(Hook):
     ``_StubHook`` (above) inherits the default ``_dedup_key`` -> ``None`` and so
     opts out of dedup; this one declares an identity from its ``label``.
     """
-    def __init__(self, label, every=None):
+    def __init__(self, label, every=1):
         super().__init__(every=every)
         self.label = label
         self.steps = []
@@ -2400,7 +2401,7 @@ class _KeyedHook(Hook):
 
 class _EveryHook(Hook):
     """A hook that passes ``every`` on to ``Hook``."""
-    def __init__(self, every=None):
+    def __init__(self, every):
         super().__init__(every=every)
         self.steps = []
         self.times = []
@@ -2408,6 +2409,15 @@ class _EveryHook(Hook):
     def __call__(self, state):
         self.steps.append(state.step)
         self.times.append(state.t)
+
+
+class _NoEveryHook(Hook):
+    """A hook that doesn't call ``Hook.__init__``."""
+    def __init__(self):
+        self.steps = []
+
+    def __call__(self, state):
+        self.steps.append(state.step)
 
 
 @pytest.mark.parametrize('every, error, match', [
@@ -2428,7 +2438,7 @@ def test_a_hook_keeps_every_as_a_python_int():
 
 
 def test_a_hook_that_sets_no_every_has_none():
-    assert _ResetCountingHook().every is None
+    assert _NoEveryHook().every is None
 
 
 class TestHooksFireAtTheirCadence:
@@ -2455,7 +2465,7 @@ class TestHooksFireAtTheirCadence:
 
     def test_a_hook_that_doesnt_call_hook_init_fires_at_each_output(self):
         sim = self._sim()
-        hook = _StubHook()
+        hook = _NoEveryHook()
         sim.add_hook(hook)
         self._run(sim)
         assert hook.steps == [0, 2, 4, 6]
@@ -2470,7 +2480,7 @@ class TestHooksFireAtTheirCadence:
     def test_every_output_follows_dt_out_not_dt(self):
         # steps_per_output = dt_out/dt = 2, so this must not fire every step.
         sim = self._sim()
-        hook = _EveryHook()
+        hook = _EveryHook(every=None)
         sim.add_hook(hook)
         self._run(sim)
         assert hook.steps == [0, 2, 4, 6]
@@ -2518,6 +2528,7 @@ class TestHooksFireAtTheirCadence:
 
 class _ResetCountingHook(Hook):
     def __init__(self):
+        super().__init__(every=1)
         self.times, self.resets = [], 0
 
     def reset(self):
@@ -2530,7 +2541,7 @@ class _ResetCountingHook(Hook):
 def test_running_again_starts_every_hook_afresh():
     sim = Sim(solver=DirectSum())
     sim.add_particles(name='c', pos=COMP1_POS, vel=COMP1_VEL, mass=COMP1_MASS, eps=0.1)
-    hook, mon = _ResetCountingHook(), ConservationMonitor()
+    hook, mon = _ResetCountingHook(), ConservationMonitor(every=1)
     sim.add_hook(hook)
     sim.add_hook(mon)
     for _ in range(2):
@@ -2690,24 +2701,24 @@ class TestAddHook:
     def test_rejects_second_equivalent_monitor(self):
         # Same tracked set -> duplicate.
         sim = Sim()
-        sim.add_hook(ConservationMonitor())
+        sim.add_hook(ConservationMonitor(every=1))
         with pytest.raises(ValueError, match="equivalently-configured"):
-            sim.add_hook(ConservationMonitor())
+            sim.add_hook(ConservationMonitor(every=1))
 
     def test_boundedness_hooks_dedup_by_full_config(self):
         # Same component+config: duplicate. Different component: allowed
         # (cases B and C from the design discussion).
         sim = Sim()
-        sim.add_hook(BoundednessHook("sat", eps=0.01))
-        sim.add_hook(BoundednessHook("host", eps=0.01))     # different component
+        sim.add_hook(BoundednessHook("sat", eps=0.01, every=1))
+        sim.add_hook(BoundednessHook("host", eps=0.01, every=1))     # different component
         assert len(sim._hooks) == 2
         with pytest.raises(ValueError, match="equivalently-configured"):
-            sim.add_hook(BoundednessHook("sat", eps=0.01))  # exact repeat
+            sim.add_hook(BoundednessHook("sat", eps=0.01, every=1))  # exact repeat
 
     def test_boundedness_hooks_differ_by_eps(self):
         sim = Sim()
-        sim.add_hook(BoundednessHook("sat", eps=0.01))
-        sim.add_hook(BoundednessHook("sat", eps=0.5))
+        sim.add_hook(BoundednessHook("sat", eps=0.01, every=1))
+        sim.add_hook(BoundednessHook("sat", eps=0.5, every=1))
         assert len(sim._hooks) == 2
 
     # -- hooks property: read-only introspection --
@@ -2795,7 +2806,7 @@ class TestSimRepr:
         sim = Sim()
         sim.add_particles(COMP1_POS, COMP1_VEL, COMP1_MASS, name='a', eps=0.1)
         sim.add_force(CustomBaseForce())
-        sim.add_hook(ConservationMonitor())
+        sim.add_hook(ConservationMonitor(every=1))
         r = repr(sim)
         assert "External forces" in r and "CustomBaseForce" in r
         assert "Hooks" in r and "ConservationMonitor" in r
@@ -2949,7 +2960,7 @@ class TestDefaultMonitors:
 
     def test_bad_monitors_are_refused_also_when_your_own_monitor_wins(self):
         sim = self._sim()
-        sim.add_hook(ConservationMonitor())
+        sim.add_hook(ConservationMonitor(every=1))
         with pytest.raises(TypeError, match="monitors must be"):
             self._run(sim, monitors=5)
 
@@ -2968,7 +2979,7 @@ class TestDefaultMonitors:
     def test_user_supplied_monitor_wins(self):
         # The default injection must not double-register (or raise on dedup).
         sim = self._sim()
-        mine = ConservationMonitor()
+        mine = ConservationMonitor(every=1)
         sim.add_hook(mine)
         self._run(sim)
         assert sim.monitor is mine
@@ -3008,7 +3019,7 @@ class TestDefaultMonitors:
     @pytest.mark.parametrize("monitors", ['auto', False, ('energy',)])
     def test_your_own_monitor_wins_over_every_rerun(self, monitors):
         sim = self._sim()
-        mine = ConservationMonitor()
+        mine = ConservationMonitor(every=1)
         sim.add_hook(mine)
         self._run(sim)
         self._run(sim, monitors=monitors)

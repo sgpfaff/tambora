@@ -35,7 +35,7 @@ class _FakeState:
 def _drive(energies, times=None):
     """Fire a monitor once per scripted energy; return (monitor, last_state)."""
     times = times if times is not None else list(range(len(energies)))
-    mon = ConservationMonitor()
+    mon = ConservationMonitor(every=1)
     state = None
     for t, e in zip(times, energies):
         state = _FakeState(t, e)
@@ -46,22 +46,22 @@ def _drive(energies, times=None):
 # --- construction / validation -------------------------------------------------
 
 def test_default_track_is_energy():
-    assert ConservationMonitor().track == ('energy',)
+    assert ConservationMonitor(every=1).track == ('energy',)
 
 
 def test_unknown_quantity_raises():
     with pytest.raises(ValueError, match="Unknown conserved quantity 'mass'"):
-        ConservationMonitor(track=('mass',))
+        ConservationMonitor(track=('mass',), every=1)
 
 
 def test_empty_track_raises():
     with pytest.raises(ValueError, match="at least one conserved quantity"):
-        ConservationMonitor(track=())
+        ConservationMonitor(track=(), every=1)
 
 
 def test_track_is_normalised_to_a_tuple():
     # A list in, a tuple out -- so the dedup key stays hashable/comparable.
-    assert ConservationMonitor(track=['energy']).track == ('energy',)
+    assert ConservationMonitor(track=['energy'], every=1).track == ('energy',)
 
 
 def test_every_is_none_by_default_and_kept_when_given():
@@ -72,12 +72,12 @@ def test_every_is_none_by_default_and_kept_when_given():
 # --- dedup identity ------------------------------------------------------------
 
 def test_dedup_key_matches_for_same_track():
-    assert ConservationMonitor()._dedup_key() == ConservationMonitor()._dedup_key()
+    assert ConservationMonitor(every=1)._dedup_key() == ConservationMonitor(every=1)._dedup_key()
 
 
 def test_dedup_key_includes_track():
     # Distinct tracked sets are different diagnostics, so must not collide.
-    a = ConservationMonitor(track=('energy',))._dedup_key()
+    a = ConservationMonitor(track=('energy',), every=1)._dedup_key()
     assert a == (ConservationMonitor, ('energy',))
 
 

@@ -267,7 +267,7 @@ def test_a_loaded_sim_cant_run_again_or_take_particles_or_hooks(tmp_path):
     with pytest.raises(RuntimeError, match="after run"):
         sim.add_particles(np.zeros((1, 3)), np.zeros((1, 3)), np.ones(1), name='c')
     with pytest.raises(RuntimeError, match="after run"):
-        sim.add_hook(_Note())
+        sim.add_hook(_Note(every=1))
     assert _files(tmp_path / 'run') == files
     shutil.rmtree(tmp_path / 'run')
     with pytest.raises(RuntimeError, match="can't run"):

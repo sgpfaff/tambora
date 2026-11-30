@@ -179,7 +179,7 @@ def test_step_state_agrees_with_sim_at_the_same_time(external):
     class _Record(Hook):
         def __call__(self, st):
             seen.setdefault(st.t, (st.external_acc().copy(), st.c.external_acc().copy()))
-    s.add_hook(_Record())
+    s.add_hook(_Record(every=1))
     s.run(t_end=0.2, dt=0.1, dt_out=0.1, progress=False)
 
     # Shape contract holds at every fire, including t0.
@@ -200,7 +200,7 @@ def _run_capturing_external_acc(t_end=0.2, external=True):
     class _Record(Hook):
         def __call__(self, st):
             seen.setdefault(st.t, st.external_acc().copy())
-    s.add_hook(_Record())
+    s.add_hook(_Record(every=1))
     s.run(t_end=t_end, dt=0.1, dt_out=0.1, progress=False)
     return s, seen
 
