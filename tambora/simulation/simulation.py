@@ -201,8 +201,6 @@ def _warn_not_saved(label, error, stacklevel):
 
 def _every_label(every):
     """How often a hook with this ``every`` fires, for the Sim's repr."""
-    if every is None:
-        return "each output"
     return "every step" if every == 1 else f"every {every} steps"
 
 
@@ -605,7 +603,8 @@ class Sim(_ParticleView):
             :class:`~tambora.dynamics.hooks.ConservationMonitor`. ``'auto'``
             (default) picks a sensible set (currently ``('energy',)``). Pass a
             name or sequence of names (e.g. ``('energy',)``) to choose
-            explicitly, or ``False`` to attach none. Each run replaces the
+            explicitly, or ``False`` to attach none. It fires at each output.
+            Each run replaces the
             monitor the previous run attached. Ignored if you already added
             your own ``ConservationMonitor``; read the results from
             ``sim.monitor``.
@@ -648,12 +647,12 @@ class Sim(_ParticleView):
             if check is not None:
                 check()
         monitors = _check_monitors(monitors)
-        monitor = self._default_monitor(monitors)
         taken = self._run_in_output_dir()
         if taken:
             raise FileExistsError(f"{self._output_dir!r} already holds a run ({taken}), which this run "
                                   "would overwrite. Make a new Sim with another output_dir, or delete the old run.")
         n_steps, _, steps_per_output = _count_steps(dt, dt_out, t0, t_end)
+        monitor = self._default_monitor(monitors, every=steps_per_output)
         forces = self._conserv_ext_force.members + self._base_ext_force.members
         force_records = _force_records(forces, self._not_saved)
         if self._output_dir is not None:    # warned when added, unless it changed since
@@ -677,7 +676,7 @@ class Sim(_ParticleView):
         if monitor is not None:
             self._hooks.append(monitor)
         run_settings['hooks'] = {'names': [type(h).__name__ for h in self._hooks],
-                                 'every': [h.every or 0 for h in self._hooks]}
+                                 'every': [h.every for h in self._hooks]}
         for hook in self._hooks:
             hook.reset()
         if self._output_dir is None:
@@ -754,9 +753,8 @@ class Sim(_ParticleView):
         Parameters
         ----------
         hook : Hook
-            The hook to run, e.g. ``ConservationMonitor()`` or a subclass of
-            ``tambora.dynamics.hooks.Hook``. It fires every ``hook.every`` steps,
-            or at each output if that is None.
+            The hook to run, e.g. ``ConservationMonitor(every=10)`` or a subclass
+            of ``tambora.dynamics.hooks.Hook``. It fires every ``hook.every`` steps.
 
         Returns
         -------
@@ -767,18 +765,23 @@ class Sim(_ParticleView):
         RuntimeError
             If the simulation has already been run.
         TypeError
-            If ``hook`` is not a ``Hook``.
+            If ``hook`` is not a ``Hook``, or has no ``every``.
         ValueError
             If this exact hook instance has already been registered, or if an
             equivalently-configured hook is already registered (see the hook's
             ``_dedup_key``).
         '''
         from ..dynamics.hooks import Hook
+        from ..dynamics.hooks.base import _check_every
         if self._has_run:
             raise RuntimeError("Cannot add hooks after run()")
         if not isinstance(hook, Hook):
-            raise TypeError(f"hook must be a Hook, e.g. ConservationMonitor() or a subclass of Hook. "
+            raise TypeError(f"hook must be a Hook, e.g. ConservationMonitor(every=10) or a subclass of Hook. "
                             f"Got {type(hook).__name__!r}.")
+        if getattr(hook, 'every', None) is None:
+            raise TypeError(f"{type(hook).__name__} has no every. "
+                            "Call super().__init__(every=...) in its __init__.")
+        _check_every(hook.every)
         if any(existing is hook for existing in self._hooks):
             raise ValueError("This hook instance is already registered. Construct a "
                              "separate instance to run it more than once.")
@@ -790,7 +793,7 @@ class Sim(_ParticleView):
                 f"registered. Change its configuration, or reuse the existing hook.")
         self._hooks.append(hook)
 
-    def _default_monitor(self, monitors):
+    def _default_monitor(self, monitors, every):
         '''This run's default ``ConservationMonitor``, or None (called from ``run``).
 
         ``monitors`` is ``'auto'`` (default is currently ``('energy',)``),
@@ -808,7 +811,7 @@ class Sim(_ParticleView):
             track = ('energy',) if monitors == 'auto' else (monitors,)
         else:
             track = tuple(monitors)
-        return ConservationMonitor(track=track) if track else None
+        return ConservationMonitor(track=track, every=every) if track else None
 
     @property
     def hooks(self):

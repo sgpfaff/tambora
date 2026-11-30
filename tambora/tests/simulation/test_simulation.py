@@ -2426,19 +2426,28 @@ class _NoEveryHook(Hook):
     (2.5, TypeError, "every must be a whole number of steps, got float."),
     (True, TypeError, "every must be a whole number of steps, got bool."),
     ('3', TypeError, "every must be a whole number of steps, got str."),
-], ids=['zero', 'negative', 'float', 'bool', 'str'])
+    (None, TypeError, "every must be a whole number of steps, got NoneType."),
+], ids=['zero', 'negative', 'float', 'bool', 'str', 'none'])
 def test_a_hook_refuses_an_every_that_isnt_a_positive_whole_number(every, error, match):
     with pytest.raises(error, match=re.escape(match)):
         _EveryHook(every=every)
 
 
+def test_hook_init_needs_every():
+    class _NoArg(Hook):
+        def __init__(self):
+            super().__init__()
+
+        def __call__(self, state):
+            pass
+
+    with pytest.raises(TypeError, match="every"):
+        _NoArg()
+
+
 def test_a_hook_keeps_every_as_a_python_int():
     hook = _EveryHook(every=np.int64(3))
     assert hook.every == 3 and type(hook.every) is int
-
-
-def test_a_hook_that_sets_no_every_has_none():
-    assert _NoEveryHook().every is None
 
 
 class TestHooksFireAtTheirCadence:
@@ -2463,13 +2472,6 @@ class TestHooksFireAtTheirCadence:
         sim.run(t_end=t_end, dt=1.0, dt_out=2.0,
                 progress=False, monitors=False)
 
-    def test_a_hook_that_doesnt_call_hook_init_fires_at_each_output(self):
-        sim = self._sim()
-        hook = _NoEveryHook()
-        sim.add_hook(hook)
-        self._run(sim)
-        assert hook.steps == [0, 2, 4, 6]
-
     def test_every_step_fires_on_every_step(self):
         sim = self._sim()
         hook = _EveryHook(every=1)
@@ -2477,13 +2479,20 @@ class TestHooksFireAtTheirCadence:
         self._run(sim)
         assert hook.steps == [0, 1, 2, 3, 4, 5, 6]
 
-    def test_every_output_follows_dt_out_not_dt(self):
-        # steps_per_output = dt_out/dt = 2, so this must not fire every step.
+    def test_runs_own_monitor_fires_at_each_output(self):
         sim = self._sim()
-        hook = _EveryHook(every=None)
+        sim.run(t_end=6.0, dt=1.0, dt_out=2.0, progress=False)
+        assert sim.monitor.every == 2
+        assert sim.monitor.t == [0.0, 2.0, 4.0, 6.0]
+
+    def test_a_hook_can_set_every_on_its_class(self):
+        class _ClassEvery(_NoEveryHook):
+            every = 3
+        sim = self._sim()
+        hook = _ClassEvery()
         sim.add_hook(hook)
         self._run(sim)
-        assert hook.steps == [0, 2, 4, 6]
+        assert hook.steps == [0, 3, 6]
 
     def test_hooks_with_different_cadences_fire_independently(self):
         sim = self._sim()
@@ -2660,11 +2669,24 @@ class TestAddHook:
     ], ids=['function', 'lambda', 'hook_class', 'number'])
     def test_rejects_anything_but_a_hook(self, hook, name):
         sim = Sim()
-        message = (f"hook must be a Hook, e.g. ConservationMonitor() or a subclass of Hook. "
+        message = (f"hook must be a Hook, e.g. ConservationMonitor(every=10) or a subclass of Hook. "
                    f"Got '{name}'.")
         with pytest.raises(TypeError, match=re.escape(message)):
             sim.add_hook(hook)
         assert sim._hooks == []
+
+    def test_refuses_a_hook_with_no_every(self):
+        sim = Sim()
+        message = "_NoEveryHook has no every. Call super().__init__(every=...) in its __init__."
+        with pytest.raises(TypeError, match=re.escape(message)):
+            sim.add_hook(_NoEveryHook())
+        assert sim._hooks == []
+
+    def test_refuses_a_bad_every_set_on_the_class(self):
+        class _ZeroEvery(_NoEveryHook):
+            every = 0
+        with pytest.raises(ValueError, match=re.escape("every must be positive, got 0.")):
+            Sim().add_hook(_ZeroEvery())
 
     # -- duplicate guard: same instance twice is almost always a mistake --
 
@@ -2814,11 +2836,11 @@ class TestSimRepr:
     def test_repr_says_how_often_each_hook_fires(self):
         sim = Sim()
         sim.add_particles(COMP1_POS, COMP1_VEL, COMP1_MASS, name='a', eps=0.1)
-        for every in (None, 1, 3):
+        for every in (1, 3):
             sim.add_hook(_EveryHook(every=every))
         rows = [line for line in repr(sim).splitlines() if '_EveryHook' in line]
-        assert len(rows) == 3
-        assert 'each output' in rows[0] and 'every step' in rows[1] and 'every 3 steps' in rows[2]
+        assert len(rows) == 2
+        assert 'every step' in rows[0] and 'every 3 steps' in rows[1]
 
     def test_repr_empty_sections_show_none(self):
         sim = Sim()

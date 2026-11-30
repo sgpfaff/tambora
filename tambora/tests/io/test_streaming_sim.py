@@ -148,7 +148,7 @@ def test_run_h5_holds_the_components_particles_and_run_settings(tmp_path):
         't0': 0.0, 't_end': 1.0, 'dt': 0.01, 'dt_out': 0.05, 'n_steps': 100, 'steps_per_output': 5,
         'integrator': {'class': 'Leapfrog'}, 'self_gravity': {'method': 'falcON', 'class': 'FalcON', 'kernel': 1, 'theta': 0.6},
         'cache_self_gravity_acc': True, 'cache_self_gravity_pot': True, 'monitors': 'auto', 'forces': [],
-        'hooks': {'names': ['ConservationMonitor'], 'every': [0]}}
+        'hooks': {'names': ['ConservationMonitor'], 'every': [5]}}
     assert all(type(settings['run'][k]) is float for k in ('t0', 't_end', 'dt', 'dt_out'))
     with h5py.File(tmp_path / 'run' / RUN_FILE, 'r') as f:
         assert (f.attrs['expected_outputs'], f.attrs['n_particles']) == (21, 50)
@@ -175,7 +175,7 @@ def test_run_h5_lists_the_forces_and_hooks_as_repr_does(tmp_path):
     sim.run(**RUN)
     assert _settings(tmp_path / 'run')['run'] == sim._run_settings
     assert sim._run_settings['forces'] == ['ExternalPotential(NFWPotential+MiyamotoNagaiPotential)', '_Drag']
-    assert sim._run_settings['hooks'] == {'names': ['_Note', 'ConservationMonitor'], 'every': [1, 0]}
+    assert sim._run_settings['hooks'] == {'names': ['_Note', 'ConservationMonitor'], 'every': [1, 5]}
     assert all(label in repr(sim) for label in sim._run_settings['forces'] + sim._run_settings['hooks']['names'])
 
 

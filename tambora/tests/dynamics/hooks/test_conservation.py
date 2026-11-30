@@ -64,8 +64,9 @@ def test_track_is_normalised_to_a_tuple():
     assert ConservationMonitor(track=['energy'], every=1).track == ('energy',)
 
 
-def test_every_is_none_by_default_and_kept_when_given():
-    assert ConservationMonitor().every is None
+def test_every_is_required_and_kept():
+    with pytest.raises(TypeError, match="every"):
+        ConservationMonitor()
     assert ConservationMonitor(every=3).every == 3
 
 

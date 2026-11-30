@@ -9,8 +9,8 @@ class Hook(ABC):
 
     Parameters
     ----------
-    every : int, optional
-        Fire every this many steps. Default None, at each output.
+    every : int
+        Fire every this many steps.
 
     Notes
     -----
@@ -20,9 +20,7 @@ class Hook(ABC):
     
     """
 
-    every = None
-
-    def __init__(self, every=None):
+    def __init__(self, *, every):
         self.every = _check_every(every)
 
     @abstractmethod
@@ -62,9 +60,7 @@ class Hook(ABC):
 
 
 def _check_every(every):
-    """*every*, a hook's step interval, or None for each output."""
-    if every is None:
-        return None
+    """*every*, a hook's step interval, as an int."""
     if isinstance(every, bool) or not isinstance(every, numbers.Integral):
         raise TypeError(f"every must be a whole number of steps, got {type(every).__name__}.")
     if every < 1:

@@ -235,8 +235,9 @@ def test_reset_clears_the_records():
     assert len(bh.com) == 1
 
 
-def test_every_is_none_by_default_and_kept_when_given():
-    assert BoundednessHook('c').every is None
+def test_every_is_required_and_kept():
+    with pytest.raises(TypeError, match="every"):
+        BoundednessHook('c')
     assert BoundednessHook('c', every=3).every == 3
 
 

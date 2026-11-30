@@ -68,8 +68,8 @@ class BoundednessHook(Hook):
     max_iter : int, optional
         Maximum unbinding iterations (must match across hooks to share the cached
         ``bound_mask``).
-    every : int, optional
-        Fire every this many steps. Default None, at each output.
+    every : int
+        Fire every this many steps.
 
     Attributes
     ----------
@@ -91,7 +91,7 @@ class BoundednessHook(Hook):
     """
 
     def __init__(self, component, track=(), capture_transitions=(),
-                 solver=None, eps=None, max_iter=50, every=None):
+                 solver=None, eps=None, max_iter=50, *, every):
         super().__init__(every=every)
         for name in track:
             if name not in _REDUCTIONS:
