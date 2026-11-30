@@ -57,15 +57,15 @@ def test_release_time_dates_the_last_unbinding_not_the_first():
 
 
 def test_release_time_is_nan_for_particles_bound_at_query_time():
-    bh = _hook(_initial(), [(0, 1.0, -1), (0, 3.0, +1)], [0., 4.])
+    bh = _hook(_initial(), [(0, 1.0, -1), (0, 3.0, +1)], [0., 1., 2., 3., 4.])
     assert bh.release_time(t=2.0)[0] == 1.0        # unbound at t=2 ...
     assert np.isnan(bh.release_time(t=4.0)[0])     # ... rebound by t=4
 
 
 def test_release_time_agrees_with_mask_at():
     events = [(0, 1.0, -1), (2, 2.0, -1), (0, 3.0, +1)]
-    bh = _hook(_initial(), events, [0., 4.])
-    for t in (0.5, 1.5, 2.5, 3.5):
+    bh = _hook(_initial(), events, [0., 1., 2., 3., 4.])
+    for t in bh.t:
         np.testing.assert_array_equal(np.isnan(bh.release_time(t=t)), bh.mask_at(t))
 
 
@@ -380,9 +380,9 @@ def test_fraction_does_not_start_at_one_when_the_component_starts_unbound():
 
 def test_counting_accessors_accept_explicit_times():
     bh, _ = _drive([[True, True], [True, False]], times=[0.0, 1.0])
-    np.testing.assert_array_equal(bh.n_bound([1.5]), [1])
-    np.testing.assert_allclose(bh.fraction([1.5]), [0.5])
-    np.testing.assert_array_equal(bh.n_unbound([1.5]), [1])
+    np.testing.assert_array_equal(bh.n_bound([1.0]), [1])
+    np.testing.assert_allclose(bh.fraction([1.0]), [0.5])
+    np.testing.assert_array_equal(bh.n_unbound([1.0]), [1])
 
 
 # =============================================================================
