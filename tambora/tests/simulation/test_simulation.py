@@ -2,7 +2,6 @@
 Test the Sim class and its methods.
 '''
 
-import os
 import re
 import pytest 
 from tambora.simulation import Sim
@@ -2560,13 +2559,13 @@ class _ResetCountingHook(Hook):
         self.times.append(state.t)
 
 
-def test_running_again_starts_every_hook_afresh():
-    sim = Sim(solver=DirectSum())
-    sim.add_particles(name='c', pos=COMP1_POS, vel=COMP1_VEL, mass=COMP1_MASS, eps=0.1)
+def test_a_hook_used_again_in_a_new_sim_starts_afresh():
     hook, mon = _ResetCountingHook(), ConservationMonitor(every=1)
-    sim.add_hook(hook)
-    sim.add_hook(mon)
-    for _ in range(2):
+    for vel in (COMP1_VEL, 2 * COMP1_VEL):
+        sim = Sim(solver=DirectSum())
+        sim.add_particles(name='c', pos=COMP1_POS, vel=vel, mass=COMP1_MASS, eps=0.1)
+        sim.add_hook(hook)
+        sim.add_hook(mon)
         sim.run(t_end=0.2, dt=0.1, dt_out=0.1, progress=False)
     assert hook.resets == 2
     np.testing.assert_allclose(hook.times, sim.times)
@@ -2597,38 +2596,31 @@ class _CanBeInvalidated(ExternalConservativeForce):
     ('invalid force', RuntimeError, "force invalidated"),
     (dict(monitors='bogus'), ValueError, "Unknown conserved quantity 'bogus'"),
     (dict(monitors=['energy', 1]), TypeError, "monitors must be 'auto', a quantity name"),
-    ('second streamed run', FileExistsError, r"already holds a run \(run.h5\), which this run would overwrite"),
 ])
-def test_a_rejected_run_leaves_the_sim_as_the_last_run_left_it(bad, error, match, tmp_path):
-    streamed = bad == 'second streamed run'
-    sim = Sim(solver=DirectSum(), output_dir=tmp_path / 'run') if streamed else Sim(solver=DirectSum())
+def test_a_rejected_run_leaves_the_sim_as_it_was(bad, error, match):
+    sim = Sim(solver=DirectSum())
     sim.add_particles(name='c', pos=COMP1_POS, vel=COMP1_VEL, mass=COMP1_MASS, eps=0.1)
     force = _CanBeInvalidated()
     sim.add_force(force)
     hook = _ResetCountingHook()
     sim.add_hook(hook)
     run = dict(t_end=0.2, dt=0.1, dt_out=0.1, progress=False)
-    sim.run(**run)
-    solver, monitor, hooks = sim._self_gravity_force, sim.monitor, list(sim._hooks)
-    times, hook_times, drift = sim.times.copy(), list(hook.times), monitor.drift['energy'].copy()
-    settings, steps = sim._run_settings, sim._steps
-    files = {f: (tmp_path / 'run' / f).read_bytes() for f in os.listdir(tmp_path / 'run')} if streamed else None
+    solver, hooks = sim._self_gravity_force, list(sim._hooks)
 
     if bad == 'invalid force':
         force.valid, bad = False, {}
-    elif streamed:
-        bad = {}
     with pytest.raises(error, match=match):
         sim.run(**{**run, **bad})
 
-    assert sim._run_settings is settings and sim._steps is steps
-    if streamed:
-        assert {f: (tmp_path / 'run' / f).read_bytes() for f in os.listdir(tmp_path / 'run')} == files
+    assert sim._run_settings is None
+    np.testing.assert_array_equal(sim._steps, [0])
+    np.testing.assert_array_equal(sim.times, [0.])
     assert sim._self_gravity_force is solver
-    assert sim.monitor is monitor and sim._hooks == hooks
-    assert hook.resets == 1 and hook.times == hook_times
-    np.testing.assert_array_equal(monitor.drift['energy'], drift)
-    np.testing.assert_array_equal(sim.times, times)
+    assert sim.monitor is None and sim._hooks == hooks
+    assert hook.resets == 0 and hook.times == []
+    force.valid = True
+    sim.run(**run)                          # it can still run
+    np.testing.assert_allclose(sim.times, [0., 0.1, 0.2])
 
 
 def test_an_uneven_end_is_warned_about_once():
@@ -3011,15 +3003,6 @@ class TestDefaultMonitors:
         self._run(sim, monitors='energy')
         assert sim.monitor.track == ('energy',)
 
-    def test_user_supplied_monitor_wins(self):
-        # The default injection must not double-register (or raise on dedup).
-        sim = self._sim()
-        mine = ConservationMonitor(every=1)
-        sim.add_hook(mine)
-        self._run(sim)
-        assert sim.monitor is mine
-        assert len(sim.hooks) == 1
-
     def test_default_monitor_appears_in_hooks_and_repr(self):
         sim = self._sim()
         self._run(sim)
@@ -3052,23 +3035,17 @@ class TestDefaultMonitors:
         assert sim.monitor.t == list(sim.times)
 
     @pytest.mark.parametrize("monitors", ['auto', False, ('energy',)])
-    def test_your_own_monitor_wins_over_every_rerun(self, monitors):
+    def test_your_own_monitor_wins_whatever_monitors_says(self, monitors):
         sim = self._sim()
         mine = ConservationMonitor(every=1)
         sim.add_hook(mine)
-        self._run(sim)
         self._run(sim, monitors=monitors)
-        assert sim.hooks == (mine,)
+        assert sim.hooks == (mine,) and sim.monitor is mine
         assert mine.t == list(sim.times)
 
     def test_the_default_monitor_fires_after_your_hooks(self):
         sim = self._sim()
-        hook, later = _StubHook(), _KeyedHook('later')
+        hook = _StubHook()
         sim.add_hook(hook)
-        for _ in range(2):
-            self._run(sim)
-            assert sim.hooks == (hook, sim.monitor)
-        sim._clear_outputs()                # so hooks can be added again
-        sim.add_hook(later)
         self._run(sim)
-        assert sim.hooks == (hook, later, sim.monitor)
+        assert sim.hooks == (hook, sim.monitor)

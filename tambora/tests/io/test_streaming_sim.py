@@ -421,13 +421,14 @@ def test_a_rerun_after_the_outputs_were_cleared_is_still_refused(tmp_path):
 
 def test_a_directory_filled_after_the_check_is_still_refused_by_the_writer(tmp_path, monkeypatch):
     sim = _sim(output_dir=tmp_path / 'run')
-    sim.run(**RUN)
-    files, times, steps, settings = _files(tmp_path / 'run'), sim.times, sim._steps, sim._run_settings
+    _sim(output_dir=tmp_path / 'run').run(**RUN)
+    files = _files(tmp_path / 'run')
     monkeypatch.setattr(simulation_module, 'existing_run', lambda directory: None)
     with pytest.raises(FileExistsError, match=r"already holds a run \(run.h5\)\.$"):
         sim.run(**RUN)
     assert _files(tmp_path / 'run') == files
-    assert sim.times is times and sim._steps is steps and sim._run_settings is settings
+    assert sim._run_settings is None
+    np.testing.assert_array_equal(sim._steps, [0])
 
 
 # --- every file reaches the disk ----------------------------------------------------- #

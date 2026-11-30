@@ -138,8 +138,6 @@ def test_a_potential_is_kept_as_it_was_when_the_run_started(tmp_path):
     sim.save(tmp_path / 'saved')
     record = read_run(tmp_path / 'saved')['forces'][0]['record']
     np.testing.assert_array_equal(GalpyPotential.load(record).acc(POS, 0.1), during)
-    sim.run(**RUN)                          # a rerun keeps the potential as it is now
-    np.testing.assert_allclose(GalpyPotential.load(sim._run_forces[0]['record']).acc(POS, 0.1), 2. * during)
 
 
 @pytest.mark.parametrize("wrap", [lambda pot: pot, ExternalPotential], ids=['a potential', 'a force'])

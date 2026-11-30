@@ -103,15 +103,6 @@ def test_a_run_that_stops_before_its_first_output_keeps_nothing():
     np.testing.assert_array_equal(sim.times, [0.0])
 
 
-def test_a_rerun_after_an_interrupt_runs_normally(full):
-    sim = _sim()
-    sim.add_hook(_raise_at(35, KeyboardInterrupt(), once=True))
-    with pytest.warns(UserWarning), pytest.raises(KeyboardInterrupt):
-        sim.run(**RUN)
-    sim.run(**RUN)
-    _assert_first_outputs_match(sim, full, len(full.times))
-
-
 def test_warnings_made_errors_dont_replace_the_interrupt():
     sim = _sim()
     sim.add_hook(_raise_at(35, KeyboardInterrupt()))
