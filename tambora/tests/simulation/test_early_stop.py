@@ -112,6 +112,16 @@ def test_an_interrupted_run_is_the_sims_run():
         sim.run(**RUN)
 
 
+def test_a_run_that_stopped_before_its_first_output_can_run_without_its_monitor():
+    sim = _sim()
+    raiser = _raise_at(0, ValueError("at t0"), once=True)
+    sim.add_hook(raiser)
+    with pytest.raises(ValueError, match="at t0"):
+        sim.run(**{**RUN, 'monitors': 'auto'})
+    sim.run(**RUN)                                  # without a monitor
+    assert sim.hooks == (raiser,)
+
+
 def test_warnings_made_errors_dont_replace_the_interrupt():
     sim = _sim()
     sim.add_hook(_raise_at(35, KeyboardInterrupt()))

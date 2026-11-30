@@ -651,8 +651,6 @@ def test_the_sims_clock_starts_at_t0():
     sim.run(t_end=2.05, dt=0.01, dt_out=0.01, progress=False, monitors=False)
     np.testing.assert_allclose(sim.times, [2.0, 2.01, 2.02, 2.03, 2.04, 2.05], rtol=1e-15)
     assert sim._run_settings['t0'] == 2.0
-    sim._clear_outputs()
-    np.testing.assert_array_equal(sim.times, [2.0])
 
 
 @pytest.mark.parametrize("t0, error, message", [
@@ -717,18 +715,6 @@ def test_a_sim_runs_once():
     with pytest.raises(RuntimeError, match=r"^This Sim has already run\. Make a new Sim to run again\.$"):
         _quick_run(sim)
     assert sim.times is times and sim._run_settings is settings
-
-
-def test_clearing_the_outputs_goes_back_to_before_the_run():
-    sim = _two_components(eps_a=0.1, eps_b=0.1)
-    _quick_run(sim)
-    assert len(sim.times) == 2
-    sim._clear_outputs()
-    assert not sim._has_run and len(sim.times) == 1
-    np.testing.assert_array_equal(sim.pos(index=-1), COMP1_POS.tolist() + COMP2_POS.tolist())
-    _quick_run(sim)
-    expected = DirectSum().acc(sim.pos(t=0, return_internal=True), sim.mass, sim.eps())
-    np.testing.assert_allclose(sim.self_gravity(t=0, return_internal=True), expected, rtol=1e-12)
 
 
 def test_the_softening_given_back_cannot_be_changed_in_place():

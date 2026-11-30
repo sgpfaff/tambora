@@ -279,16 +279,6 @@ def test_a_loaded_sim_keeps_its_start_time(tmp_path):
     _sim(output_dir=tmp_path / 'run', t0=1.5).run(**{**RUN, 't_end': 1.7})
     sim = _load(tmp_path / 'run')
     assert sim.times[0] == 1.5
-    sim._clear_outputs()
-    np.testing.assert_array_equal(sim.times, [1.5])
-
-
-def test_clearing_a_loaded_sims_outputs_goes_back_to_the_first_output(tmp_path):
-    _sim(output_dir=tmp_path / 'run').run(**RUN)
-    memory = _sim()
-    sim = _load(tmp_path / 'run')
-    sim._clear_outputs()
-    _assert_same_run(sim, memory)
 
 
 # --- what load refuses -------------------------------------------------------------- #
