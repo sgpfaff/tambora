@@ -5,7 +5,7 @@ Tests for the ``SelfGravityForce`` base class.
 import numpy as np
 import pytest
 
-from tambora.dynamics.forces.self_gravity.SelfGravity import SelfGravityForce
+from tambora.dynamics.forces.self_gravity.SelfGravity import NullSelfGravity, SelfGravityForce
 
 
 _POS = np.array([[1., 2., 3.], [4., 5., 6.]])
@@ -60,3 +60,14 @@ def test_the_default_acc_and_potential_really_does_sweep_twice():
 def test_a_solver_refuses_the_external_force_calls(name):
     with pytest.raises(TypeError, match="^A self-gravity solver isn't an external force.$"):
         getattr(_CountingSolver(), name)(_POS, np.ones_like(_POS), _MASS, 0.0)
+
+
+def test_no_self_gravity_gives_new_zeros_for_any_number_of_particles():
+    solver = NullSelfGravity()
+    for n in (2, 5):
+        acc, pot = solver.acc_and_potential(np.ones((n, 3)), np.ones(n))
+        np.testing.assert_array_equal(acc, np.zeros((n, 3)))
+        np.testing.assert_array_equal(pot, np.zeros(n))
+        acc[:], pot[:] = 1., 1.             # the caller's to change
+    np.testing.assert_array_equal(solver.acc(np.ones((5, 3)), np.ones(5)), np.zeros((5, 3)))
+    np.testing.assert_array_equal(solver.potential(np.ones((5, 3)), np.ones(5)), np.zeros(5))

@@ -130,10 +130,6 @@ class DirectSum(SelfGravityForce):
     
 class NullSelfGravity(SelfGravityForce):
     """No-op self-gravity. Used when self-gravity is disabled."""
-    def __init__(self):
-        self._zeros_array_3d = None
-        self._zeros_array_1d = None
-
     def save(self):
         return {}
 
@@ -142,12 +138,8 @@ class NullSelfGravity(SelfGravityForce):
         return cls()
 
     def acc(self, pos, mass, eps=None):
-        if self._zeros_array_3d is None:
-            self._zeros_array_3d = np.zeros_like(pos)
-        return self._zeros_array_3d
+        return np.zeros_like(pos)
     def potential(self, pos, mass, eps=None):
-        if self._zeros_array_1d is None:
-            self._zeros_array_1d = np.zeros(pos.shape[0])
-        return self._zeros_array_1d
+        return np.zeros(pos.shape[0])
     def acc_and_potential(self, pos, mass, eps=None):
         return self.acc(pos, mass), self.potential(pos, mass)

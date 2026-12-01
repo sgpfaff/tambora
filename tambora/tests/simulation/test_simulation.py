@@ -467,6 +467,17 @@ def test_run_without_a_solver_has_no_self_gravity_and_needs_no_softening():
     np.testing.assert_array_equal(sim.self_gravity(return_internal=True), 0.)
 
 
+def test_a_sim_without_a_solver_takes_more_particles_after_computing_self_gravity():
+    sim = Sim(solver=None)
+    sim.add_particles(COMP1_POS, COMP1_VEL, COMP1_MASS, name='a', eps=0.1)
+    assert sim.self_gravity(index=0).shape == COMP1_POS.shape
+    sim.add_particles(COMP2_POS, COMP2_VEL, COMP2_MASS, name='b', eps=0.1)
+    n = len(COMP1_MASS) + len(COMP2_MASS)
+    assert sim.self_gravity(index=0).shape == (n, 3)
+    sim.run(t_end=0.01, dt=0.01, dt_out=0.01, progress=False, monitors=False)
+    assert sim.pos().shape == (2, n, 3)
+
+
 def test_run_with_the_default_solver_is_what_run_with_falcon_was():
     default, named = _run_with_solver(), _run_with_solver(solver=FalcON())
     assert default._run_settings['self_gravity'] == named._run_settings['self_gravity']
