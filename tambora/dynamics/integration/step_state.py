@@ -241,8 +241,7 @@ class StepState:
         # lazy compute on full array and slice after
         phi = self._cache.get("ext_pot")
         if phi is None:
-            phi = self._ctx.conserv_ext_force.potential(
-                self._result.pos, self._result.mass, self._result.t)
+            phi = self._ctx.conserv_ext_force.potential(self._result.pos, self._result.t)
             self._cache["ext_pot"] = phi
         return self.mass * phi[self._sl]
     

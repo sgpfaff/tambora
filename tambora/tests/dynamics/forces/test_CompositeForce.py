@@ -67,7 +67,7 @@ def test_sum_of_conservative_forces_makes_CompositeConservative():
     conservativeForce1 = ExampleConservativeForce(multiplier=1)
     conservativeForce2 = ExampleConservativeForce(multiplier=2)
     composite = conservativeForce1 + conservativeForce2
-    assert isinstance(composite, _CompositeConservative)
+    assert isinstance(composite, _CompositeConservative) and isinstance(composite, ExternalConservativeForce)
 
 def test_sum_of_conservative_forces_equals_composite():
     conservativeForce1 = ExampleConservativeForce(multiplier=1)
@@ -77,7 +77,7 @@ def test_sum_of_conservative_forces_equals_composite():
     mass = np.array([1.0, 1.0, 1.0])
     t = 0.0
     expected_acc = conservativeForce1.acc(pos, t) + conservativeForce2.acc(pos, t)
-    assert np.allclose(composite.acc(pos, mass, t), expected_acc)
+    assert np.allclose(composite.acc(pos, t), expected_acc)
 
 def test_composite_of_conservative_forces_equals_analytic():
     conservativeForce1 = ExampleConservativeForce(multiplier=1)
@@ -87,7 +87,7 @@ def test_composite_of_conservative_forces_equals_analytic():
     mass = np.array([1.0, 1.0, 1.0])
     t = 0.0
     expected_acc = 2 * pos * (conservativeForce1.multiplier + conservativeForce2.multiplier) + 2*t
-    assert np.allclose(composite.acc(pos, mass, t), expected_acc)
+    assert np.allclose(composite.acc(pos, t), expected_acc)
 
 def test_composite_potential_equals_sum_of_potentials():
     conservativeForce1 = ExampleConservativeForce(multiplier=1)
@@ -97,7 +97,7 @@ def test_composite_potential_equals_sum_of_potentials():
     mass = np.array([1.0, 1.0, 1.0])
     t = 0.0
     expected_potential = conservativeForce1.potential(pos, t) + conservativeForce2.potential(pos, t)
-    assert np.allclose(composite.potential(pos, mass, t), expected_potential)
+    assert np.allclose(composite.potential(pos, t), expected_potential)
 
 # --- Composite of ExternalForces and ConservativeForces ---------------------------------------------- #
 
@@ -168,7 +168,7 @@ def test_eval_acc_agrees_with_the_public_acc():
     f1, f2 = ExampleConservativeForce(multiplier=1), ExampleConservativeForce(multiplier=3)
     composite = f1 + f2
     np.testing.assert_allclose(composite._eval_acc(_POS, None, _MASS, _T),
-                               composite.acc(_POS, _MASS, _T))
+                               composite.acc(_POS, _T))
 
 
 def test_eval_potential_folds_over_members():
@@ -183,7 +183,7 @@ def test_eval_potential_agrees_with_the_public_potential():
     f1, f2 = ExampleConservativeForce(multiplier=1), ExampleConservativeForce(multiplier=3)
     composite = f1 + f2
     np.testing.assert_allclose(composite._eval_potential(_POS, None, _MASS, _T),
-                               composite.potential(_POS, _MASS, _T))
+                               composite.potential(_POS, _T))
 
 
 def test_acc_and_potential_matches_computing_each_separately():
@@ -191,16 +191,16 @@ def test_acc_and_potential_matches_computing_each_separately():
     # two-sweep answer or the optimisation is a bug.
     f1, f2 = ExampleConservativeForce(multiplier=1), ExampleConservativeForce(multiplier=2)
     composite = f1 + f2
-    a, p = composite.acc_and_potential(_POS, _MASS, _T)
-    np.testing.assert_allclose(a, composite.acc(_POS, _MASS, _T))
-    np.testing.assert_allclose(p, composite.potential(_POS, _MASS, _T))
+    a, p = composite.acc_and_potential(_POS, _T)
+    np.testing.assert_allclose(a, composite.acc(_POS, _T))
+    np.testing.assert_allclose(p, composite.potential(_POS, _T))
 
 
 def test_acc_and_potential_folds_over_three_members():
     # More than two, so a fold that silently used only the first two would fail.
     fs = [ExampleConservativeForce(multiplier=m) for m in (1, 2, 5)]
     composite = fs[0] + fs[1] + fs[2]
-    a, p = composite.acc_and_potential(_POS, _MASS, _T)
+    a, p = composite.acc_and_potential(_POS, _T)
     np.testing.assert_allclose(a, sum(f.acc(_POS, _T) for f in fs))
     np.testing.assert_allclose(p, sum(f.potential(_POS, _T) for f in fs))
 
@@ -222,13 +222,13 @@ def test_a_plain_composite_has_no_potential_paths():
 
 def test_an_empty_conservative_composite_is_a_zero_force():
     empty = _CompositeConservative([])
-    np.testing.assert_array_equal(empty.acc(_POS, _MASS, _T), np.zeros_like(_POS))
-    np.testing.assert_array_equal(empty.potential(_POS, _MASS, _T), np.zeros(len(_POS)))
+    np.testing.assert_array_equal(empty.acc(_POS, _T), np.zeros_like(_POS))
+    np.testing.assert_array_equal(empty.potential(_POS, _T), np.zeros(len(_POS)))
     np.testing.assert_array_equal(empty._eval_potential(_POS, _VEL, _MASS, _T), np.zeros(len(_POS)))
 
 
 def test_an_empty_conservative_composite_one_pass_is_zero():
-    a, p = _CompositeConservative([]).acc_and_potential(_POS, _MASS, _T)
+    a, p = _CompositeConservative([]).acc_and_potential(_POS, _T)
     np.testing.assert_array_equal(a, np.zeros_like(_POS))
     np.testing.assert_array_equal(p, np.zeros(len(_POS)))
 
@@ -241,5 +241,5 @@ def test_an_empty_plain_composite_is_a_zero_force():
 def test_empty_composite_zeros_have_the_shape_of_pos_not_a_scalar():
     # This is why Sim can seed empty composites and still report a proper
     # (N, 3) external_acc for a sim with no external force.
-    assert _CompositeConservative([]).acc(_POS, _MASS, _T).shape == _POS.shape
+    assert _CompositeConservative([]).acc(_POS, _T).shape == _POS.shape
     assert _CompositePlain([]).acc(_POS, _VEL, _MASS, _T).shape == _POS.shape

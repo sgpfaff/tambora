@@ -1175,7 +1175,7 @@ def test_acc_for_CompositeForce_of_galpy_matches_sum_of_individual():
     combo_class = nfw_class + plummer_class
 
     pos = np.array([[8.0, 0.0, 1.0], [5.0, 3.0, -2.0]])
-    acc_combo = combo_class.acc(pos, None, t=0)
+    acc_combo = combo_class.acc(pos, t=0)
     acc_sum = nfw_class.acc(pos, t=0) + plummer_class.acc(pos, t=0)
     np.testing.assert_allclose(acc_combo, acc_sum, rtol=1e-15)
 
@@ -1189,7 +1189,7 @@ def test_pot_for_CompositeForce_of_galpy_matches_sum_of_individual():
     combo_class = nfw_class + plummer_class
 
     pos = np.array([[8.0, 0.0, 1.0], [5.0, 3.0, -2.0]])
-    pot_combo = combo_class.potential(pos, None, t=0)
+    pot_combo = combo_class.potential(pos, t=0)
     pot_sum = nfw_class.potential(pos, t=0) + plummer_class.potential(pos, t=0)
     np.testing.assert_allclose(pot_combo, pot_sum, rtol=1e-15)
 
@@ -1203,7 +1203,7 @@ def test_acc_for_CompositeForce_of_galpy_is_same_as_ExternalPotential_of_composi
     summed_combo_class = nfw_class + plummer_class
     direct_combo_class = ExternalPotential(combo)
     pos = np.array([[8.0, 0.0, 1.0], [5.0, 3.0, -2.0]])
-    acc_summed_combo = summed_combo_class.acc(pos, None, t=0)
+    acc_summed_combo = summed_combo_class.acc(pos, t=0)
     acc_direct_combo = direct_combo_class.acc(pos, t=0)
     np.testing.assert_allclose(acc_summed_combo, acc_direct_combo, rtol=1e-15)
 
@@ -1217,6 +1217,6 @@ def test_pot_for_CompositeForce_of_galpy_is_same_as_ExternalPotential_of_composi
     summed_combo_class = nfw_class + plummer_class
     direct_combo_class = ExternalPotential(combo)
     pos = np.array([[8.0, 0.0, 1.0], [5.0, 3.0, -2.0]])
-    pot_summed_combo = summed_combo_class.potential(pos, None, t=0)
+    pot_summed_combo = summed_combo_class.potential(pos, t=0)
     pot_direct_combo = direct_combo_class.potential(pos, t=0)
     np.testing.assert_allclose(pot_summed_combo, pot_direct_combo, rtol=1e-15)

@@ -249,7 +249,7 @@ def test_a_loaded_sim_has_the_runs_potentials_in_order_and_computes_as_the_run_d
         sim = Sim.load(tmp_path / 'run')
     assert [repr(f) for f in sim._conserv_ext_force.members] == [repr(f) for f in run._conserv_ext_force.members]
     for t in (0., 0.1):
-        np.testing.assert_array_equal(sim._conserv_ext_force.acc(POS, None, t), run._conserv_ext_force.acc(POS, None, t))
+        np.testing.assert_array_equal(sim._conserv_ext_force.acc(POS, t), run._conserv_ext_force.acc(POS, t))
     assert sim._not_saved == []
 
 
@@ -299,7 +299,7 @@ def test_a_run_written_before_forces_saved_themselves_loads_its_potentials(tmp_p
         sim = Sim.load(tmp_path / 'run')
     assert len(caught) == 1
     assert [repr(f) for f in sim._conserv_ext_force.members] == [repr(f) for f in run._conserv_ext_force.members]
-    np.testing.assert_array_equal(sim._conserv_ext_force.acc(POS, None, 0.1), run._conserv_ext_force.acc(POS, None, 0.1))
+    np.testing.assert_array_equal(sim._conserv_ext_force.acc(POS, 0.1), run._conserv_ext_force.acc(POS, 0.1))
 
 
 def test_such_a_run_names_a_backend_this_tambora_doesnt_have(tmp_path, monkeypatch):

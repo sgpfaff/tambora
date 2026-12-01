@@ -1,5 +1,4 @@
-from ..forces import SelfGravityForce, ExternalForce
-from ..forces.CompositeForce import _CompositeConservative
+from ..forces import SelfGravityForce, ExternalForce, ExternalConservativeForce
 from .BaseIntegrator import BaseIntegrator, StepResult
 import math
 import numpy as np
@@ -13,7 +12,7 @@ import warnings
 def _runner(pos: np.ndarray, vel: np.ndarray, mass: np.ndarray, 
             integrator: BaseIntegrator, 
             self_gravity_force: Optional[SelfGravityForce], 
-            conserv_ext_force: Optional[_CompositeConservative],
+            conserv_ext_force: Optional[ExternalConservativeForce],
             base_ext_force: Optional[ExternalForce], t0: float,
             t_end: float, dt: float, dt_out: float,
             return_self_gravity_pot: bool = True,
@@ -39,7 +38,7 @@ def _runner(pos: np.ndarray, vel: np.ndarray, mass: np.ndarray,
         Integrator class to use, inherited from BaseIntegrator.
     self_gravity_force : SelfGravity
         self-gravity solver class.
-    conserv_ext_forces: _CompositeConservative
+    conserv_ext_forces: ExternalConservativeForce
         Conservative external forces.
     base_ext_forces : ExternalForce
         Non-conservative external forces.
@@ -114,7 +113,7 @@ def _runner(pos: np.ndarray, vel: np.ndarray, mass: np.ndarray,
     try:
         # Fire once on the initial state (t0) so hooks capture the starting point.
         if hooks:
-            conserv_ext_acc0 = conserv_ext_force.acc(pos, mass, t0)
+            conserv_ext_acc0 = conserv_ext_force.acc(pos, t0)
             base_ext_acc0 = base_ext_force.acc(pos, vel, mass, t0)
             initial_result = StepResult(pos=pos, vel=vel, mass=mass, t=t0,
                                         self_acc=self_acc0, self_pot=self_pot0,

@@ -31,7 +31,7 @@ class TestOrbitConservationLaws:
                                             return_self_gravity_pot=False, return_self_gravity_acc=False)
         nsnaps, npart = vel_out.shape[:2]
         KE = 0.5 * np.sum(vel_out**2, axis=-1)  # (nsnaps, N)
-        PE = ext_force.potential(pos_out.reshape(-1, 3), np.zeros(nsnaps * npart), t=0).reshape(nsnaps, npart)
+        PE = ext_force.potential(pos_out.reshape(-1, 3), t=0).reshape(nsnaps, npart)
 
         cls.E_out = ((KE + PE).squeeze() * u.kpc**2/u.Gyr**2).to(u.km**2/u.s**2).value
         cls.Lz_out = (pos_out[...,0]*vel_out[...,1] - pos_out[...,1]*vel_out[...,0]).squeeze()
@@ -75,7 +75,7 @@ class TestOrbitIntegrationAgainstGalpy:
 
         nsnaps, npart = cls.vel_out.shape[:2]
         KE = 0.5 * np.sum(cls.vel_out**2, axis=-1)
-        PE = ext_force.potential(cls.pos_out.reshape(-1, 3), np.zeros(nsnaps * npart), t=0).reshape(nsnaps, npart)
+        PE = ext_force.potential(cls.pos_out.reshape(-1, 3), t=0).reshape(nsnaps, npart)
         cls.E_out = ((KE + PE).squeeze() * u.kpc**2/u.Gyr**2).to(u.km**2/u.s**2).value
         cls.Lz_out = (cls.pos_out[...,0]*cls.vel_out[...,1] - cls.pos_out[...,1]*cls.vel_out[...,0]).squeeze()
         

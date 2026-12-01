@@ -530,7 +530,7 @@ def test_time_dependent_potential_energy_matches_galpy():
     # galpy's DehnenSmoothWrapperPotential._smooth uses scalar comparison on t,
     # so we must evaluate the potential one snapshot at a time.
     ez_PE = np.array([
-        ext_force.potential(e_pos_out[i], np.ones(npart), t=e_ts_out[i])
+        ext_force.potential(e_pos_out[i], t=e_ts_out[i])
         for i in range(nsnaps)
     ]).squeeze()
     ez_E = ((ez_KE + ez_PE) * u.kpc ** 2 / u.Gyr ** 2).to(u.km ** 2 / u.s ** 2).value

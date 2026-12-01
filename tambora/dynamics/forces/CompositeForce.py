@@ -1,6 +1,7 @@
 from typing import List, Tuple
 import numpy as np
 from .Force import Force, ExternalForce
+from .external_force.ExternalConservativeForce import ExternalConservativeForce
 
 
 def _flatten(forces: List[Force]) -> List[Force]:
@@ -49,38 +50,30 @@ class _CompositePlain(_CompositeMixin, ExternalForce):
             a = a + f._eval_acc(pos, vel, mass, t)
         return a
 
-class _CompositeConservative(_CompositeMixin, ExternalForce):
-    """Composite of only-conservative members. Adds potential / one-pass path."""
-    def acc(self, pos, mass, t):
+class _CompositeConservative(_CompositeMixin, ExternalConservativeForce):
+    """Composite of only-conservative members: itself a conservative external force."""
+    def acc(self, pos, t):
         if not self.members:
             return np.zeros_like(pos)
-        a = self.members[0]._eval_acc(pos, None, mass, t)
+        a = self.members[0].acc(pos, t)
         for f in self.members[1:]:
-            a = a + f._eval_acc(pos, None, mass, t)
+            a = a + f.acc(pos, t)
         return a
 
-    def potential(self, pos, mass, t):
+    def potential(self, pos, t):
         if not self.members:
             return np.zeros(pos.shape[0])
-        p = self.members[0]._eval_potential(pos, None, mass, t)
+        p = self.members[0].potential(pos, t)
         for f in self.members[1:]:
-            p = p + f._eval_potential(pos, None, mass, t)
+            p = p + f.potential(pos, t)
         return p
 
-    def _eval_potential(self, pos, vel, mass, t):
-        if not self.members:
-            return np.zeros(pos.shape[0])
-        p = self.members[0]._eval_potential(pos, vel, mass, t)
-        for f in self.members[1:]:
-            p = p + f._eval_potential(pos, vel, mass, t)
-        return p
-
-    def acc_and_potential(self, pos, mass, t):
+    def acc_and_potential(self, pos, t):
         if not self.members:
             return np.zeros_like(pos), np.zeros(pos.shape[0])
-        a, p = self.members[0]._eval_acc_and_potential(pos, None, mass, t)
+        a, p = self.members[0].acc_and_potential(pos, t)
         for f in self.members[1:]:
-            a_i, p_i = f._eval_acc_and_potential(pos, None, mass, t)
+            a_i, p_i = f.acc_and_potential(pos, t)
             a, p = a + a_i, p + p_i
         return a, p
 
@@ -93,7 +86,6 @@ def CompositeForce(members: List[Force]) -> Force:
     means ``(NFW + DynFric).potential(state)`` is a clear ``AttributeError``
     rather than a silent half-answer.
     """
-    from .external_force.ExternalConservativeForce import ExternalConservativeForce
     flat = _flatten(members)
     if all(isinstance(f, ExternalConservativeForce) for f in flat):
         return _CompositeConservative(flat)

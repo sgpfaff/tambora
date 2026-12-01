@@ -788,14 +788,14 @@ class _ParticleView:
         if i is not None:
             t_phys = self._sim._times[i]
             ext_pot = self._sim._conserv_ext_force.potential(
-                pos=self.pos(index=i, return_internal=True), mass=self.mass, t=t_phys)
+                pos=self.pos(index=i, return_internal=True), t=t_phys)
         else:
             warnings.warn("Computing external potential on-the-fly for multiple snapshots may be slow.")
             times = self._sim._times
             ext_pot = np.zeros((len(times), self.mass.shape[0]))
             for k, t_k in enumerate(times):
                 ext_pot[k] += self._sim._conserv_ext_force.potential(
-                    pos=self.pos(index=k, return_internal=True), mass=self.mass, t=t_k)
+                    pos=self.pos(index=k, return_internal=True), t=t_k)
         return self.mass * ext_pot
 
     # --- Kinetic Energy -----------------------------------------------------------------------
@@ -852,7 +852,7 @@ class _ParticleView:
             return np.stack([self.external_acc(index=k, return_internal=True) for k in range(len(self._sim._times))])
         t_phys = self._sim._times[i]
         pos, vel = self.pos(index=i, return_internal=True), self.vel(index=i, return_internal=True)
-        return (self._sim._conserv_ext_force.acc(pos=pos, mass=self.mass, t=t_phys)
+        return (self._sim._conserv_ext_force.acc(pos=pos, t=t_phys)
                 + self._sim._base_ext_force.acc(pos=pos, vel=vel, mass=self.mass, t=t_phys))
 
     @unit_handler('acceleration')

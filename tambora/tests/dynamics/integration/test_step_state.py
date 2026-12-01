@@ -54,9 +54,9 @@ class SpyExternal:
         self.phi = phi
         self.calls = 0
 
-    def potential(self, pos, mass, t):
+    def potential(self, pos, t):
         self.calls += 1
-        return np.full(len(mass), self.phi)
+        return np.full(len(pos), self.phi)
 
 
 class SpyProgress:
