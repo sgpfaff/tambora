@@ -1,12 +1,13 @@
 """
-Tests for the ``Force`` root class and ``NullForce``.
+Tests for the ``Force`` root class, ``ExternalForce`` and ``NullForce``.
 """
 
 import numpy as np
 import pytest
 
-from tambora.dynamics.forces import Force, NullForce
-from tambora.dynamics.forces.CompositeForce import _CompositePlain
+from tambora.dynamics import DirectSum, ExternalConservativeForce, ExternalPotential, FalcON, NullSelfGravity
+from tambora.dynamics.forces import ExternalForce, Force, NullForce
+from tambora.dynamics.forces.CompositeForce import _CompositeConservative, _CompositePlain
 
 
 _POS = np.array([[1., 2., 3.], [4., 5., 6.]])
@@ -15,7 +16,7 @@ _MASS = np.array([10., 20.])
 _T = 0.5
 
 
-class _Constant(Force):
+class _Constant(ExternalForce):
     """Minimal concrete Force: a fixed acceleration per particle."""
 
     def __init__(self, value=1.0):
@@ -126,3 +127,11 @@ def test_null_force_matches_an_empty_composite():
     np.testing.assert_array_equal(
         NullForce().acc(_POS, _VEL, _MASS, _T),
         _CompositePlain([]).acc(_POS, _VEL, _MASS, _T))
+
+
+def test_the_external_forces_are_external_and_the_solvers_are_not():
+    assert issubclass(ExternalForce, Force)
+    for cls in (ExternalConservativeForce, ExternalPotential, NullForce, _CompositePlain, _CompositeConservative):
+        assert issubclass(cls, ExternalForce), cls
+    for cls in (FalcON, DirectSum, NullSelfGravity):
+        assert issubclass(cls, Force) and not issubclass(cls, ExternalForce), cls

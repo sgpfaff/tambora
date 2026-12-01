@@ -760,9 +760,9 @@ def test_add_force_rejects_self_gravity():
     with pytest.raises(TypeError, match="not an external force"):
         sim.add_force(force)
 
-from tambora.dynamics import Force
+from tambora.dynamics import ExternalForce
 from tambora.units import KMS_TO_KPCGYR
-class CustomBaseForce(Force):
+class CustomBaseForce(ExternalForce):
     def __init__(self):
         ...
     def acc(self, pos, vel, mass, t):

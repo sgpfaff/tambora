@@ -1,6 +1,6 @@
 from typing import List, Tuple
 import numpy as np
-from .Force import Force
+from .Force import Force, ExternalForce
 from .Conservative import Conservative
 
 
@@ -40,7 +40,7 @@ class _CompositeMixin:
     #     return None
 
 
-class _CompositePlain(_CompositeMixin, Force):
+class _CompositePlain(_CompositeMixin, ExternalForce):
     """Composite whose member set includes at least one non-conservative force."""
     def acc(self, pos, vel, mass, t):
         if not self.members:
@@ -50,7 +50,7 @@ class _CompositePlain(_CompositeMixin, Force):
             a = a + f._eval_acc(pos, vel, mass, t)
         return a
 
-class _CompositeConservative(_CompositeMixin, Conservative, Force):
+class _CompositeConservative(_CompositeMixin, Conservative, ExternalForce):
     """Composite of only-conservative members. Adds potential / one-pass path."""
     def acc(self, pos, mass, t):
         if not self.members:

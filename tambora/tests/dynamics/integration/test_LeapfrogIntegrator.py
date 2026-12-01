@@ -108,7 +108,7 @@ class TestOrbitIntegrationAgainstGalpy:
 
 # --- Time-dependent forces with a nonzero start time ------------------------------------
 
-from tambora.dynamics.forces import Force
+from tambora.dynamics.forces import ExternalForce
 from tambora.dynamics.forces.external_force import ExternalConservativeForce
 
 _G_FIELD = 3.0  # kpc / Gyr^3: field strength grows linearly in time, a(t) = G t x_hat
@@ -125,7 +125,7 @@ class _GrowingUniformField(ExternalConservativeForce):
         return -_G_FIELD * t * pos[:, 0]
 
 
-class _GrowingUniformBaseForce(Force):
+class _GrowingUniformBaseForce(ExternalForce):
     """The same field, routed through the non-conservative (base) force path."""
     def acc(self, pos, vel, mass, t):
         a = np.zeros_like(pos)

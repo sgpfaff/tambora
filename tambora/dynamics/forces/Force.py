@@ -67,7 +67,14 @@ class Force(ABC):
         return CompositeForce([self, other])
 
 
-class NullForce(Force):
+class ExternalForce(Force):
+    """A force (field) from outside that acts on the particles.
+    
+    Subclass it for a force of your own, e.g. drag, with ``acc(pos, vel, mass, t)``.
+    """
+
+
+class NullForce(ExternalForce):
     """No-op external force. Used as an empty external slot."""
     
     def acc(self, pos, vel, mass, t):
