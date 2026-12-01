@@ -10,7 +10,7 @@ from tambora.ic import ParticleSet
 import numpy as np
 from tambora.units import G_INTERNAL
 from tambora.units import KMS_TO_KPCGYR
-from tambora.dynamics import DirectSum, FalcON, NullSelfGravity, Leapfrog
+from tambora.dynamics import DirectSum, FalcON, NullSelfGravity, Leapfrog, SelfGravityForce
 from tambora.dynamics.diagnostics import bound_mask
 from tambora.dynamics.hooks import Hook, ConservationMonitor, BoundednessHook
 import astropy.units as u
@@ -490,9 +490,51 @@ def test_a_sim_with_a_solver_refuses_particles_without_softening(sim_kwargs, as_
     sim = Sim(**sim_kwargs)
     sim.add_particles(COMP1_POS, COMP1_VEL, COMP1_MASS, name='a', eps=0.1)
     particles = (ParticleSet(COMP2_POS, COMP2_VEL, COMP2_MASS),) if as_set else (COMP2_POS, COMP2_VEL, COMP2_MASS)
-    with pytest.raises(ValueError, match=r"need a softening. Give it with eps=..., or make the Sim with solver=None.$"):
+    solver = type(sim._self_gravity_force).__name__
+    with pytest.raises(ValueError, match=rf"^{solver} needs a softening for the particles\. Give it with eps=\.\.\., "
+                                         r"or make the Sim with a solver that needs none, e.g\. solver=None\.$"):
         sim.add_particles(*particles, name='b')
     assert list(sim._slices) == ['a'] and len(sim.mass) == len(sim.eps()) == COMP1_NPTS
+
+
+class _NoSoftening(SelfGravityForce):
+    """A solver that doesn't use softening: a uniform pull towards the origin."""
+    needs_softening = False
+
+    def __init__(self):
+        self.eps_given = []
+
+    def acc(self, pos, mass, eps=None):
+        self.eps_given.append(eps)
+        return -pos
+
+    def potential(self, pos, mass, eps=None):
+        self.eps_given.append(eps)
+        return 0.5 * np.sum(pos**2, axis=1)
+
+
+@pytest.mark.parametrize("make", [_NoSoftening, lambda: None], ids=['own solver', 'solver=None'])
+def test_a_solver_that_needs_no_softening_takes_particles_without_it(make):
+    solver = make()
+    sim = Sim(solver=solver)
+    sim.add_particles(COMP1_POS, COMP1_VEL, COMP1_MASS, name='a')
+    sim.add_particles(COMP2_POS, COMP2_VEL, COMP2_MASS, name='b', eps=0.1)
+    expected = -sim.pos(index=0, return_internal=True) if solver else 0.
+    np.testing.assert_allclose(sim.self_gravity(index=0, return_internal=True), expected)
+    np.testing.assert_allclose(sim.a.self_gravity(index=0, return_internal=True, include_all_components=False),
+                               expected[sim._slices['a']] if solver else 0.)
+    seen = []
+
+    class _Check(Hook):
+        def __call__(self, state):
+            seen.append(state.a.self_gravity(include_all_components=False))
+    sim.add_hook(_Check(every=1))
+    _quick_run(sim)
+    assert len(seen) == 2                          # a hook's call too
+    np.testing.assert_allclose(seen[0], expected[sim._slices['a']] if solver else 0.)
+    if solver:
+        assert None in solver.eps_given            # what an analysis call gives it
+    assert Sim.from_snapshot(sim, index=-1)._self_gravity_force is sim._self_gravity_force
 
 
 # --- softening ------------------------------------------------------------------------------ #

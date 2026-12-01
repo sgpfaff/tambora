@@ -5,6 +5,7 @@ Tests for the ``SelfGravityForce`` base class.
 import numpy as np
 import pytest
 
+from tambora.dynamics import DirectSum, FalcON
 from tambora.dynamics.forces.self_gravity.SelfGravity import NullSelfGravity, SelfGravityForce
 
 
@@ -70,3 +71,9 @@ def test_no_self_gravity_gives_new_zeros_for_any_number_of_particles():
         acc[:], pot[:] = 1., 1.             # the caller's to change
     np.testing.assert_array_equal(solver.acc(np.ones((5, 3)), np.ones(5)), np.zeros((5, 3)))
     np.testing.assert_array_equal(solver.potential(np.ones((5, 3)), np.ones(5)), np.zeros(5))
+
+
+def test_a_solver_needs_softening_unless_it_says_otherwise():
+    assert SelfGravityForce.needs_softening and _CountingSolver.needs_softening
+    assert FalcON.needs_softening and DirectSum.needs_softening
+    assert not NullSelfGravity.needs_softening

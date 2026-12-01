@@ -39,6 +39,8 @@ SLICES = {'a': slice(0, 3), 'b': slice(3, 5)}
 
 class SpySolver:
     """Stand-in SelfGravityForce: fixed per-particle potential, counts calls."""
+    needs_softening = True
+
     def __init__(self, phi=-1.0):
         self.phi = phi
         self.calls = 0

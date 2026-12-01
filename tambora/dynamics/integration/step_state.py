@@ -73,13 +73,18 @@ class StepState:
             return None
         return np.broadcast_to(eps, self.mass.shape) if np.ndim(eps) == 0 else eps[self._sl]
 
-    def _softening(self, everyone=False):
-        """The softening for a solve over this view (or everyone). One number if shared."""
+    def _softening(self, everyone=False, needed=True):
+        """The softening for a solve over this view (or everyone). One number if shared.
+
+        None if some isn't set and it isn't *needed*.
+        """
         eps = self._ctx.eps
         if eps is None or np.ndim(eps) == 0:
             return eps
         eps = eps if everyone else eps[self._sl]
         if np.isnan(eps).any():
+            if not needed:
+                return None
             raise ValueError("Softening isn't set for every particle here. Give it with "
                              "add_particles(..., eps=...), or pass eps=... to this calculation.")
         return eps
@@ -157,12 +162,14 @@ class StepState:
             key = ("sg_all", id(solver))
             if key not in self._cache:
                 self._cache[key] = solver.acc_and_potential(
-                    self._result.pos, self._result.mass, self._softening(everyone=True))
+                    self._result.pos, self._result.mass,
+                    self._softening(everyone=True, needed=solver.needs_softening))
             acc, pot = self._cache[key]
             return acc, pot, sl
         key = ("sg_iso", id(solver), (sl.start, sl.stop, sl.step))
         if key not in self._cache:
-            self._cache[key] = solver.acc_and_potential(self.pos(), self.mass, self._softening())
+            self._cache[key] = solver.acc_and_potential(self.pos(), self.mass,
+                                                        self._softening(needed=solver.needs_softening))
         acc, pot = self._cache[key]
         return acc, pot, slice(None)
 

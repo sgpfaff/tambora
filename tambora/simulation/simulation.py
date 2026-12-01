@@ -390,9 +390,9 @@ class Sim(_ParticleView):
             raise ValueError(f"mass must be shape (N,), received {mass.shape}")
         if not (pos.shape[0] == vel.shape[0] == mass.shape[0]):
             raise ValueError(f"pos, vel, mass must have same number of particles, received {pos.shape[0]}, {vel.shape[0]}, {mass.shape[0]}.")
-        if eps is None and not isinstance(self._self_gravity_force, NullSelfGravity):
-            raise ValueError("Particles in a Sim with self-gravity need a softening. "
-                             "Give it with eps=..., or make the Sim with solver=None.")
+        if eps is None and self._self_gravity_force.needs_softening:
+            raise ValueError(f"{type(self._self_gravity_force).__name__} needs a softening for the particles. "
+                             "Give it with eps=..., or make the Sim with a solver that needs none, e.g. solver=None.")
         eps = np.full(pos.shape[0], np.nan) if eps is None else _check_eps(eps, pos.shape[0])
 
         # Build slice and append to flat arrays
@@ -1537,10 +1537,10 @@ class Sim(_ParticleView):
                 raise RuntimeError("The run's self-gravity solver couldn't be loaded. "
                                    "Pass solver=... to make a Sim from it.")
         new = cls(solver=solver, output_dir=output_dir, t0=float(sim._times[i]))
-        if (not isinstance(new._self_gravity_force, NullSelfGravity)
-                and np.isnan(sim._eps).any()):
-            raise ValueError("Some of the Sim's particles have no softening, which self-gravity needs. "
-                             "Pass solver=None.")
+        if new._self_gravity_force.needs_softening and np.isnan(sim._eps).any():
+            raise ValueError(f"Some of the Sim's particles have no softening, which "
+                             f"{type(new._self_gravity_force).__name__} needs. "
+                             "Pass a solver that needs none, e.g. solver=None.")
         new._slices = dict(sim._slices)
         new._mass, new._eps = sim._mass.copy(), sim._eps.copy()
         new._init_pos, new._init_vel = sim._positions[i].copy(), sim._velocities[i].copy()

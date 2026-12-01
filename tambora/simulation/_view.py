@@ -31,10 +31,15 @@ class _ParticleView:
         view.flags.writeable = False
         return view
 
-    def _softening(self, everyone=False):
-        """These particles' softening (the whole Sim's, if *everyone*), as one number if shared."""
+    def _softening(self, everyone=False, needed=True):
+        """These particles' softening (the whole Sim's, if *everyone*), as one number if shared.
+
+        None if some isn't set and it isn't *needed*.
+        """
         eps = self._sim._eps if everyone else self._sim._eps[self._sl]
         if np.isnan(eps).any():
+            if not needed:
+                return None
             raise ValueError("Softening isn't set for every particle here. "
                              "Give it with add_particles(..., eps=...).")
         return float(eps[0]) if np.all(eps == eps[0]) else eps
@@ -61,7 +66,8 @@ class _ParticleView:
                             "or loop over sim.times.")
         of = sim if everyone else self
         compute = solver.potential if potential else solver.acc
-        result = compute(of.pos(index=i, return_internal=True), of.mass, of._softening())
+        result = compute(of.pos(index=i, return_internal=True), of.mass,
+                         of._softening(needed=solver.needs_softening))
         return result[self._sl] if everyone else result
 
     # --- Position Accessors -------------------------------------------------------------------

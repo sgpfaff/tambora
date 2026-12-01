@@ -19,7 +19,12 @@ from .directSummation import _direct_summation_C, _direct_summation_py
 from abc import abstractmethod
 
 class SelfGravityForce(Force):
-    """Base class for self-gravity solvers."""
+    """Base class for self-gravity solvers.
+
+    A solver that doesn't use softening sets ``needs_softening = False``. Particles can
+    then be added without ``eps``, and the solver is given NaN or None for it.
+    """
+    needs_softening = True
 
     @abstractmethod
     def acc(self, pos: np.ndarray, mass: np.ndarray, eps=None) -> np.ndarray: ...
@@ -116,6 +121,8 @@ class DirectSum(SelfGravityForce):
     
 class NullSelfGravity(SelfGravityForce):
     """No-op self-gravity. Used when self-gravity is disabled."""
+    needs_softening = False
+
     def save(self):
         return {}
 
