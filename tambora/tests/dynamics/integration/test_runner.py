@@ -662,7 +662,7 @@ class TestStepClock:
         np.testing.assert_array_equal(ts_out, np.arange(len(ts_out)) * 10 * -self.dt)
 
     def test_boundedness_transitions_are_found_at_the_snapshot_times(self, monkeypatch):
-        # A particle unbinding at an output must show up in mask_at(sim.times[k]) for that output.
+        # A particle unbinding at an output must show up in bound(sim.times[k]) for that output.
         flip_step = 30
 
         def scripted(state, component=None, **kw):
@@ -678,8 +678,8 @@ class TestStepClock:
         sim.run(t_end=0.1, dt=self.dt, dt_out=self.dt_out, progress=False, monitors=False)
 
         k = flip_step // round(self.dt_out / self.dt)
-        assert bh.mask_at(sim.times[k - 1])[0]
-        assert not bh.mask_at(sim.times[k])[0]
+        assert bh.bound(sim.times[k - 1])[0]
+        assert not bh.bound(sim.times[k])[0]
 
     def test_monitor_times_match_the_snapshot_times(self):
         sim = Sim(solver=None)

@@ -155,51 +155,37 @@ class BoundednessHook(Hook):
 
     # --- derived quantities (computed from the transition log, not stored) --- #
 
-    def mask_at(self, t):
+    def bound(self, t=None):
         """
-        Bound mask at time *t*.
-
-        Parameters
-        ----------
-        t : float
-            A time the hook fired [Gyr].
-
-        Returns
-        -------
-        mask : (n,) bool array
-            True for particles bound at *t*, indexed component-locally, so it
-            lines up with the component's own accessors::
-
-                sim.sat.pos(t)[bh.mask_at(t)]      # the bound particles at t
-        """
-        return reconstruct_mask(self.initial_mask, self.events, self._fire_time(t))
-
-    def history(self, t=None):
-        """
-        Bound mask at each of several times.
+        Which particles are bound at **t**.
 
         Parameters
         ----------
         t : float or sequence of float, optional
-            Times the hook fired [Gyr]. Defaults to every fire.
+            Time(s) at which to evaluate boundness [Gyr]. Defaults to every fire.
 
         Returns
         -------
-        history : (len(t), n) bool array
-            Row *i* is the bound mask at ``t[i]``. One time gives one ``(n,)``
-            mask.
+        bound : (len(t), n) bool array
+            Row *i* is True for particles bound at ``t[i]``. One time gives one
+            ``(n,)`` mask, indexed component-locally, so it lines up with the
+            component's own accessors::
+
+                sim.sat.pos(t)[bh.bound(t)]      # the bound particles at t
 
         Notes
         -----
-        Each row replays the whole event log, so this costs
-        ``O(len(t) x len(events))`` which can be costly
-        for dense logs. Prefer ``n_bound``/``fraction`` when you only need a count, or
-        ``mask_at`` when you only need one time.
+        Each time replays the whole event log, so this costs
+        ``O(len(t) x len(events))``, which can be costly for dense logs.
         """
         t = self.t if t is None else t
         if np.ndim(t) == 0:
-            return self.mask_at(t)
-        return np.array([self.mask_at(ti) for ti in t])
+            return self._bound_at(t)
+        return np.array([self._bound_at(ti) for ti in t])
+
+    def _bound_at(self, t):
+        """Bound mask at the fire time *t* [Gyr]."""
+        return reconstruct_mask(self.initial_mask, self.events, self._fire_time(t))
 
     def n_bound(self, t=None):
         """
@@ -217,9 +203,9 @@ class BoundednessHook(Hook):
             
         Notes
         -----
-        * To convert to a bound *mass*, weight by the component's masses via ``mask_at``.
+        * To convert to a bound *mass*, weight by the component's masses via ``bound``.
         """
-        return self.history(t).sum(axis=-1)
+        return self.bound(t).sum(axis=-1)
 
     def n_unbound(self, t=None):
         """

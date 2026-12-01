@@ -12,7 +12,7 @@ Tests are split into two groups:
   the answer is frame- and solver-independent).
 
 * ``reconstruct_mask``: the pure replay of a transition log that backs every
-  derived accessor on ``BoundednessHook`` (``mask_at``/``history``/``fraction``).
+  derived accessor on ``BoundednessHook`` (``bound``/``n_bound``/``fraction``).
 
 Blobs are built cold (uniform velocity) so ``v - v_com == 0`` and boundedness is
 decided by the potential alone -- which makes the expected answer analytic.

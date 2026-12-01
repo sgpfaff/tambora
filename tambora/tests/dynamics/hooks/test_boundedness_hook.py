@@ -8,7 +8,7 @@ Testing Approach
 Tests are split into two groups, by what they take on trust:
 
 * The **accessors** (``release_time``, ``transitions``/``transition_times``,
-  ``mask_at``/``history``/``n_bound``/``n_unbound``/``fraction``) are driven from
+  ``bound``/``n_bound``/``n_unbound``/``fraction``) are driven from
   a hand-assembled event log. That isolates their own logic (direction
   filtering, the rebinding rules, the ``fraction`` denominator, etc.) from the
   question of whether the hook recorded the log correctly.
@@ -65,11 +65,11 @@ def test_release_time_is_nan_for_particles_bound_at_query_time():
     assert np.isnan(bh.release_time(t=4.0)[0])     # ... rebound by t=4
 
 
-def test_release_time_agrees_with_mask_at():
+def test_release_time_agrees_with_bound():
     events = [(0, 1.0, -1), (2, 2.0, -1), (0, 3.0, +1)]
     bh = _hook(_initial(), events, [0., 1., 2., 3., 4.])
     for t in bh.t:
-        np.testing.assert_array_equal(np.isnan(bh.release_time(t=t)), bh.mask_at(t))
+        np.testing.assert_array_equal(np.isnan(bh.release_time(t=t)), bh.bound(t))
 
 
 def test_release_time_marks_particles_unbound_before_the_first_fire():
@@ -202,14 +202,14 @@ def test_call_logs_nothing_when_the_mask_is_unchanged():
 
 
 def test_logged_events_reconstruct_the_masks_they_came_from():
-    # The round trip that matters: whatever __call__ recorded, mask_at must
+    # The round trip that matters: whatever __call__ recorded, bound must
     # hand back the original masks at the fire times.
     masks = [[True, True, True, True],
              [True, False, True, True],
              [True, False, False, True],
              [True, True, False, True]]        # 1 rebinds
     bh, _ = _drive(masks)
-    np.testing.assert_array_equal(bh.history(), np.array(masks))
+    np.testing.assert_array_equal(bh.bound(), np.array(masks))
 
 
 def test_call_reports_the_bound_count_to_the_progress_bar():
@@ -333,16 +333,16 @@ def test_the_hook_takes_a_solver_object_only(kwargs, message):
 
 
 # =============================================================================
-# BoundednessHook counting accessors -- history / n_bound / n_unbound / fraction
+# BoundednessHook counting accessors -- bound / n_bound / n_unbound / fraction
 # =============================================================================
 #
 # Thin wrappers over the log, but each has a convention worth pinning: what the
 # default `t` is, and what fraction divides by.
 
-def test_history_defaults_to_the_fire_times():
+def test_bound_defaults_to_every_fire():
     bh, _ = _drive([[True, True], [True, False]], times=[0.0, 0.5])
-    np.testing.assert_array_equal(bh.history(), [[True, True], [True, False]])
-    np.testing.assert_array_equal(bh.history(), bh.history(bh.t))
+    np.testing.assert_array_equal(bh.bound(), [[True, True], [True, False]])
+    np.testing.assert_array_equal(bh.bound(), bh.bound(bh.t))
 
 
 def test_n_bound_counts_per_time():
@@ -438,7 +438,7 @@ def test_nearest_t_on_fires_backwards_in_time():
 # Like the Sim's accessors with output times: t is a time in Gyr, it must be one
 # of bh.t up to round-off, and a time between fires is refused.
 
-_ACCESSORS = ['mask_at', 'history', 'n_bound', 'n_unbound', 'fraction', 'release_time']
+_ACCESSORS = ['bound', 'n_bound', 'n_unbound', 'fraction', 'release_time']
 
 
 def _flips_at_one():
@@ -461,7 +461,7 @@ def test_t_outside_the_fires_is_refused(name, t):
         getattr(bh, name)(t)
 
 
-@pytest.mark.parametrize("name", ['history', 'n_bound', 'n_unbound', 'fraction'])
+@pytest.mark.parametrize("name", ['bound', 'n_bound', 'n_unbound', 'fraction'])
 def test_a_list_with_a_time_between_fires_is_refused(name):
     bh = _flips_at_one()
     with pytest.raises(ValueError, match="t=1.5 Gyr isn't a time the hook fired"):
@@ -479,7 +479,7 @@ def test_t_must_be_a_number(name, t):
 def test_t_takes_ints_and_numpy_numbers():
     bh = _flips_at_one()
     for t in (1, np.int64(1), np.float64(1.0)):
-        np.testing.assert_array_equal(bh.mask_at(t), [True, False])
+        np.testing.assert_array_equal(bh.bound(t), [True, False])
         assert bh.release_time(t)[1] == 1.0
 
 
@@ -488,14 +488,14 @@ def test_t_allows_round_off():
     times = [0.1 * k for k in range(5)]
     bh = _drive([[True, True]] * 3 + [[True, False]] * 2, times=times)[0]
     assert bh.t[3] != 0.3
-    assert not bh.mask_at(0.3)[1]
+    assert not bh.bound(0.3)[1]
     assert bh.n_bound(0.3) == 1
     assert bh.release_time(0.3)[1] == bh.t[3]
 
 
 def test_one_time_gives_one_value():
     bh = _flips_at_one()
-    np.testing.assert_array_equal(bh.history(1.0), bh.mask_at(1.0))
+    np.testing.assert_array_equal(bh.bound(1.0), [True, False])
     assert bh.n_bound(1.0) == 1
     assert bh.n_unbound(1.0) == 1
     assert bh.fraction(1.0) == 0.5
@@ -505,16 +505,16 @@ def test_a_list_gives_one_value_per_time():
     bh = _flips_at_one()
     np.testing.assert_array_equal(bh.n_bound(t=[2.0, 0.0]), [1, 2])
     np.testing.assert_array_equal(bh.fraction(np.array([0.0, 1.0])), [1.0, 0.5])
-    np.testing.assert_array_equal(bh.history((1.0,)), [[True, False]])
+    np.testing.assert_array_equal(bh.bound((1.0,)), [[True, False]])
 
 
 def test_t_on_fires_backwards_in_time():
     bh = _drive([[True, True], [True, False], [True, False]], times=[1.0, 0.99, 0.98])[0]
-    np.testing.assert_array_equal(bh.mask_at(0.99), [True, False])
+    np.testing.assert_array_equal(bh.bound(0.99), [True, False])
     with pytest.raises(ValueError, match="isn't a time the hook fired"):
-        bh.mask_at(0.985)
+        bh.bound(0.985)
     with pytest.raises(ValueError, match="cover 0.98 to 1 Gyr"):
-        bh.mask_at(1.01)
+        bh.bound(1.01)
 
 
 def _flip_on_step(monkeypatch, step):
@@ -540,16 +540,16 @@ def test_output_times_are_fire_times(monkeypatch):
     sim = _run_with(bh)
     np.testing.assert_array_equal(bh.fraction(sim.times), bh.fraction()[::10])
     for t in sim.times:
-        assert sim.c.pos(t)[bh.mask_at(t)].shape == (3 - (t > 0.325), 3)
+        assert sim.c.pos(t)[bh.bound(t)].shape == (3 - (t > 0.325), 3)
 
 
 def test_an_output_the_hook_did_not_fire_at_is_refused(monkeypatch):
     _flip_on_step(monkeypatch, 25)
     bh = BoundednessHook('c', eps=0.01, every=3)
     sim = _run_with(bh)
-    bh.mask_at(sim.times[3])                  # step 30, a fire
+    bh.bound(sim.times[3])                    # step 30, a fire
     with pytest.raises(ValueError, match="isn't a time the hook fired. The nearest is 0.309"):
-        bh.mask_at(sim.times[1])              # step 10, between fires 9 and 12
+        bh.bound(sim.times[1])                # step 10, between fires 9 and 12
 
 
 # =============================================================================
