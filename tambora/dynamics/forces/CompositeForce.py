@@ -87,7 +87,7 @@ class _CompositeConservative(_CompositeMixin, Conservative, ExternalForce):
 
 
 def CompositeForce(members: List[Force]) -> Force:
-    """Combine several forces into one. Returned by :meth:`Force.__add__`.
+    """Combine several external forces into one. Returned by :meth:`ExternalForce.__add__`.
 
     The result is a :class:`_CompositeConservative` iff every member is
     :class:`~.Conservative` — otherwise a plain :class:`_CompositePlain`. This

@@ -9,8 +9,8 @@ import numpy as np
 import warnings
 from .component import Component
 from ._view import _ParticleView
-from ..dynamics import (_runner, Force, SelfGravityForce, FalcON, DirectSum, NullSelfGravity, Conservative,
-                        ExternalPotential, Leapfrog)
+from ..dynamics import (_runner, Force, ExternalForce, SelfGravityForce, FalcON, DirectSum, NullSelfGravity,
+                        Conservative, ExternalPotential, Leapfrog)
 from ..dynamics.integration import BaseIntegrator
 
 from ..dynamics import forces as _forces
@@ -447,8 +447,8 @@ class Sim(_ParticleView):
         RuntimeError
             If the simulation has already been run, or was made by ``Sim.load``.
         TypeError
-            If ``force`` is a self-gravity force, or is neither a force nor a potential
-            an installed backend can use.
+            If ``force`` is a self-gravity solver, a ``Force`` that isn't an
+            ``ExternalForce``, or neither a force nor a potential an installed backend can use.
         ValueError
             If this exact force instance is already added, or an equivalently
             configured force is already added (see the force's ``_dedup_key``).
@@ -480,14 +480,10 @@ class Sim(_ParticleView):
     def _add_force(self, force):
         def _assign_force(_force):
             if isinstance(_force, SelfGravityForce):
-                raise TypeError("The provided force is a self-gravity force, "
-                                "not an external force. Self-gravity forces are included"
-                                "in the run() method.")
-            if not isinstance(_force, Force):
-                raise TypeError(
-                    f"Expected a Force (Conservative or not) subclass, "
-                    f"got {type(_force).__name__!r}."
-                )
+                raise TypeError("A self-gravity solver isn't an external force. Give it as Sim(solver=...).")
+            if not isinstance(_force, ExternalForce):
+                raise TypeError(f"{type(_force).__name__} isn't an external force. "
+                                "Subclass ExternalForce for a force that acts on the particles.")
             # Dedup against forces already added. Rescanned per member so an
             # incoming composite carrying its own duplicate is caught too.
             existing = self._conserv_ext_force.members + self._base_ext_force.members

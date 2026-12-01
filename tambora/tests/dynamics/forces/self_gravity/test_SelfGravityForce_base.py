@@ -56,10 +56,9 @@ def test_the_default_acc_and_potential_really_does_sweep_twice():
     assert (s.acc_calls, s.pot_calls) == (1, 1)
 
 
-@pytest.mark.parametrize("name", ['_eval_acc', '_eval_potential', '_eval_acc_and_potential'])
-def test_a_solver_refuses_the_external_force_calls(name):
-    with pytest.raises(TypeError, match="^A self-gravity solver isn't an external force.$"):
-        getattr(_CountingSolver(), name)(_POS, np.ones_like(_POS), _MASS, 0.0)
+@pytest.mark.parametrize("name", ['_eval_acc', '_eval_potential', '_eval_acc_and_potential', '_dedup_key', '__add__'])
+def test_a_solver_has_none_of_the_external_force_calls(name):
+    assert not hasattr(_CountingSolver(), name)
 
 
 def test_no_self_gravity_gives_new_zeros_for_any_number_of_particles():

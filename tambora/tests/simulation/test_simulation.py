@@ -749,16 +749,20 @@ def test_add_force_rejects_what_is_neither_a_force_nor_a_potential(not_a_force, 
     with pytest.raises(TypeError, match=f"Can't use a {what} as an external potential"):
         sim.add_force(not_a_force)
 
-def test_add_force_rejects_a_non_force_inside_a_sum():
-    sim = Sim()
-    with pytest.raises(TypeError, match="Expected a Force"):
-        sim.add_force(CustomBaseForce() + 1.)
-
 def test_add_force_rejects_self_gravity():
     sim = Sim()
-    force = DirectSum()
-    with pytest.raises(TypeError, match="not an external force"):
-        sim.add_force(force)
+    with pytest.raises(TypeError, match=r"^A self-gravity solver isn't an external force\. Give it as Sim\(solver=\.\.\.\)\.$"):
+        sim.add_force(DirectSum())
+
+def test_add_force_rejects_a_force_that_isnt_external():
+    from tambora.dynamics import Force
+
+    class OldStyle(Force):
+        def acc(self, pos, vel, mass, t):
+            return np.zeros_like(pos)
+    with pytest.raises(TypeError, match=r"^OldStyle isn't an external force\. "
+                                        r"Subclass ExternalForce for a force that acts on the particles\.$"):
+        Sim().add_force(OldStyle())
 
 from tambora.dynamics import ExternalForce
 from tambora.units import KMS_TO_KPCGYR

@@ -28,10 +28,16 @@ class _Constant(ExternalForce):
 
 # --- Force: the base-class behaviour ------------------------------------------
 
-def test_force_cannot_be_instantiated():
-    # acc is abstract, so the root class is not usable on its own.
+def test_an_external_force_without_acc_cannot_be_made():
     with pytest.raises(TypeError):
-        Force()
+        ExternalForce()
+
+
+def test_the_root_has_only_what_every_force_shares():
+    for name in ('acc', '_eval_acc', '_dedup_key', '__add__'):
+        assert not hasattr(Force, name), name
+    for name in ('save', 'load', 'save_problem'):
+        assert hasattr(Force, name), name
 
 
 def test_eval_acc_forwards_the_full_state_to_acc():
@@ -69,9 +75,17 @@ def test_a_force_class_can_say_how_it_is_saved_and_loaded():
 
 def test_adding_two_forces_makes_a_composite():
     combined = _Constant(1.0) + _Constant(2.0)
-    assert isinstance(combined, Force)
+    assert isinstance(combined, ExternalForce)
     np.testing.assert_allclose(combined.acc(_POS, _VEL, _MASS, _T),
                                np.full_like(_POS, 3.0))
+
+
+@pytest.mark.parametrize("make", [lambda: _Constant() + DirectSum(), lambda: DirectSum() + _Constant(),
+                                  lambda: _Constant() + 1., lambda: 1. + _Constant()],
+                         ids=['force + solver', 'solver + force', 'force + number', 'number + force'])
+def test_only_external_forces_add(make):
+    with pytest.raises(TypeError, match="unsupported operand"):
+        make()
 
 
 # --- NullForce ----------------------------------------------------------------

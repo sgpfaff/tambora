@@ -1,4 +1,4 @@
-"""Self-gravity solvers as :class:`InteractionForce` + :class:`Conservative` objects.
+"""Self-gravity solvers: the particles' pull on each other, as :class:`Force` + :class:`Conservative` objects.
 
 These wrap the C-extension gravity functions in the Force-object API used at
 the integrator boundary. Construction params (theta, kernel) are frozen
@@ -19,9 +19,6 @@ from .falcON import _falcON_gravity
 from .directSummation import _direct_summation_C, _direct_summation_py
 from abc import abstractmethod
 
-_NOT_A_FORCE = "A self-gravity solver isn't an external force."
-
-
 class SelfGravityForce(Force, Conservative):
     """Base class for self-gravity solvers."""
 
@@ -38,16 +35,6 @@ class SelfGravityForce(Force, Conservative):
         if eps is None:
             raise ValueError("No softening. Pass eps.")
         return eps
-
-    # Required by Force and Conservative, but a solver is never combined with forces.
-    def _eval_acc(self, pos, vel, mass, t):
-        raise TypeError(_NOT_A_FORCE)
-
-    def _eval_potential(self, pos, vel, mass, t):
-        raise TypeError(_NOT_A_FORCE)
-
-    def _eval_acc_and_potential(self, pos, vel, mass, t):
-        raise TypeError(_NOT_A_FORCE)
     
 
 class FalcON(SelfGravityForce):
