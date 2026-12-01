@@ -19,6 +19,7 @@ The replay these accessors sit on (``reconstruct_mask``) and the physics they
 report (``bound_mask``) are tested in ``tests/dynamics/test_boundedness.py``.
 """
 
+import re
 import warnings
 
 import numpy as np
@@ -26,6 +27,8 @@ import pytest
 
 from tambora.dynamics import DirectSum
 from tambora.dynamics.hooks import BoundednessHook
+from tambora.dynamics.integration import StepState
+from tambora.simulation import Sim
 from tambora.dynamics.hooks.boundedness import _bound_com, _bound_dispersion
 
 
@@ -57,15 +60,15 @@ def test_release_time_dates_the_last_unbinding_not_the_first():
 
 
 def test_release_time_is_nan_for_particles_bound_at_query_time():
-    bh = _hook(_initial(), [(0, 1.0, -1), (0, 3.0, +1)], [0., 4.])
+    bh = _hook(_initial(), [(0, 1.0, -1), (0, 3.0, +1)], [0., 1., 2., 3., 4.])
     assert bh.release_time(t=2.0)[0] == 1.0        # unbound at t=2 ...
     assert np.isnan(bh.release_time(t=4.0)[0])     # ... rebound by t=4
 
 
 def test_release_time_agrees_with_mask_at():
     events = [(0, 1.0, -1), (2, 2.0, -1), (0, 3.0, +1)]
-    bh = _hook(_initial(), events, [0., 4.])
-    for t in (0.5, 1.5, 2.5, 3.5):
+    bh = _hook(_initial(), events, [0., 1., 2., 3., 4.])
+    for t in bh.t:
         np.testing.assert_array_equal(np.isnan(bh.release_time(t=t)), bh.mask_at(t))
 
 
@@ -334,25 +337,12 @@ def test_the_hook_takes_a_solver_object_only(kwargs, message):
 # =============================================================================
 #
 # Thin wrappers over the log, but each has a convention worth pinning: what the
-# default `times` is, and what fraction divides by.
+# default `t` is, and what fraction divides by.
 
 def test_history_defaults_to_the_fire_times():
     bh, _ = _drive([[True, True], [True, False]], times=[0.0, 0.5])
     np.testing.assert_array_equal(bh.history(), [[True, True], [True, False]])
     np.testing.assert_array_equal(bh.history(), bh.history(bh.t))
-
-
-def test_history_resolves_times_between_fires():
-    # Piecewise-constant: a time between fires reports the last fire's state.
-    bh, _ = _drive([[True, True], [True, False]], times=[0.0, 1.0])
-    np.testing.assert_array_equal(bh.history([0.5, 1.5]),
-                                  [[True, True], [True, False]])
-
-
-def test_history_accepts_times_outside_the_fired_range():
-    bh, _ = _drive([[True, True], [True, False]], times=[1.0, 2.0])
-    np.testing.assert_array_equal(bh.history([0.0]), [[True, True]])   # pre-first
-    np.testing.assert_array_equal(bh.history([99.0]), [[True, False]]) # post-last
 
 
 def test_n_bound_counts_per_time():
@@ -380,9 +370,186 @@ def test_fraction_does_not_start_at_one_when_the_component_starts_unbound():
 
 def test_counting_accessors_accept_explicit_times():
     bh, _ = _drive([[True, True], [True, False]], times=[0.0, 1.0])
-    np.testing.assert_array_equal(bh.n_bound([1.5]), [1])
-    np.testing.assert_allclose(bh.fraction([1.5]), [0.5])
-    np.testing.assert_array_equal(bh.n_unbound([1.5]), [1])
+    np.testing.assert_array_equal(bh.n_bound([1.0]), [1])
+    np.testing.assert_allclose(bh.fraction([1.0]), [0.5])
+    np.testing.assert_array_equal(bh.n_unbound([1.0]), [1])
+
+
+# =============================================================================
+# BoundednessHook.nearest_t -- the fire nearest a time
+# =============================================================================
+
+def _fired_at(times):
+    return _drive([[True, True]] * len(times), times=times)[0]
+
+
+def test_nearest_t_gives_the_nearest_fire():
+    bh = _fired_at([0.0, 0.5, 1.0])
+    assert bh.nearest_t(0.2) == 0.0
+    assert bh.nearest_t(0.3) == 0.5
+    assert type(bh.nearest_t(0.3)) is float
+
+
+def test_nearest_t_of_a_fire_time_is_that_time():
+    bh = _fired_at([0.1 * k for k in range(5)])      # 0.30000000000000004 among them
+    for t in bh.t:
+        assert bh.nearest_t(t) == t
+    assert bh.nearest_t(0.3) == bh.t[3]
+
+
+def test_nearest_t_takes_ints_and_numpy_numbers():
+    bh = _fired_at([0.0, 0.5, 1.0])
+    assert bh.nearest_t(1) == 1.0
+    assert bh.nearest_t(np.int64(1)) == 1.0
+    assert bh.nearest_t(np.float32(0.6)) == 0.5
+
+
+def test_nearest_t_allows_round_off_at_the_ends():
+    bh = _fired_at([0.0, 0.5, 1.0])
+    assert bh.nearest_t(1.0 + 1e-15) == 1.0
+    assert bh.nearest_t(-1e-15) == 0.0
+
+
+@pytest.mark.parametrize("t", [1.5, -0.1])
+def test_nearest_t_outside_the_fires_is_refused(t):
+    bh = _fired_at([0.0, 0.5, 1.0])
+    with pytest.raises(ValueError, match=re.escape(f"t={t} Gyr is outside the hook's fires, which cover 0 to 1 Gyr.")):
+        bh.nearest_t(t)
+
+
+@pytest.mark.parametrize("t", [[0.0, 0.5], np.array([0.0, 0.5]), '0.5', True])
+def test_nearest_t_takes_one_number(t):
+    bh = _fired_at([0.0, 0.5, 1.0])
+    with pytest.raises(TypeError, match="t must be a number. Got"):
+        bh.nearest_t(t)
+
+
+def test_nearest_t_on_fires_backwards_in_time():
+    bh = _fired_at([1.0, 0.99, 0.98])
+    assert bh.nearest_t(0.982) == 0.98
+    with pytest.raises(ValueError, match="cover 0.98 to 1 Gyr"):
+        bh.nearest_t(1.01)
+
+
+# =============================================================================
+# The accessors' t -- a time the hook fired
+# =============================================================================
+#
+# Like the Sim's accessors with output times: t is a time in Gyr, it must be one
+# of bh.t up to round-off, and a time between fires is refused.
+
+_ACCESSORS = ['mask_at', 'history', 'n_bound', 'n_unbound', 'fraction', 'release_time']
+
+
+def _flips_at_one():
+    return _drive([[True, True], [True, False], [True, False]], times=[0.0, 1.0, 2.0])[0]
+
+
+@pytest.mark.parametrize("name", _ACCESSORS)
+def test_t_between_fires_is_refused(name):
+    bh = _flips_at_one()
+    msg = "t=0.5 Gyr isn't a time the hook fired. The nearest is 0 Gyr. Use t=bh.nearest_t(0.5) to pick it."
+    with pytest.raises(ValueError, match=re.escape(msg)):
+        getattr(bh, name)(0.5)
+
+
+@pytest.mark.parametrize("name", _ACCESSORS)
+@pytest.mark.parametrize("t", [2.5, -1])
+def test_t_outside_the_fires_is_refused(name, t):
+    bh = _flips_at_one()
+    with pytest.raises(ValueError, match=re.escape(f"t={t} Gyr is outside the hook's fires, which cover 0 to 2 Gyr.")):
+        getattr(bh, name)(t)
+
+
+@pytest.mark.parametrize("name", ['history', 'n_bound', 'n_unbound', 'fraction'])
+def test_a_list_with_a_time_between_fires_is_refused(name):
+    bh = _flips_at_one()
+    with pytest.raises(ValueError, match="t=1.5 Gyr isn't a time the hook fired"):
+        getattr(bh, name)([0.0, 1.5])
+
+
+@pytest.mark.parametrize("name", _ACCESSORS)
+@pytest.mark.parametrize("t", ['1.0', True, ..., [[1.0]]])
+def test_t_must_be_a_number(name, t):
+    bh = _flips_at_one()
+    with pytest.raises(TypeError, match="t must be a time in Gyr. Got"):
+        getattr(bh, name)(t)
+
+
+def test_t_takes_ints_and_numpy_numbers():
+    bh = _flips_at_one()
+    for t in (1, np.int64(1), np.float64(1.0)):
+        np.testing.assert_array_equal(bh.mask_at(t), [True, False])
+        assert bh.release_time(t)[1] == 1.0
+
+
+def test_t_allows_round_off():
+    # A flip stored at 0.1 + 0.2 = 0.30000000000000004 is found when asked at 0.3.
+    times = [0.1 * k for k in range(5)]
+    bh = _drive([[True, True]] * 3 + [[True, False]] * 2, times=times)[0]
+    assert bh.t[3] != 0.3
+    assert not bh.mask_at(0.3)[1]
+    assert bh.n_bound(0.3) == 1
+    assert bh.release_time(0.3)[1] == bh.t[3]
+
+
+def test_one_time_gives_one_value():
+    bh = _flips_at_one()
+    np.testing.assert_array_equal(bh.history(1.0), bh.mask_at(1.0))
+    assert bh.n_bound(1.0) == 1
+    assert bh.n_unbound(1.0) == 1
+    assert bh.fraction(1.0) == 0.5
+
+
+def test_a_list_gives_one_value_per_time():
+    bh = _flips_at_one()
+    np.testing.assert_array_equal(bh.n_bound(t=[2.0, 0.0]), [1, 2])
+    np.testing.assert_array_equal(bh.fraction(np.array([0.0, 1.0])), [1.0, 0.5])
+    np.testing.assert_array_equal(bh.history((1.0,)), [[True, False]])
+
+
+def test_t_on_fires_backwards_in_time():
+    bh = _drive([[True, True], [True, False], [True, False]], times=[1.0, 0.99, 0.98])[0]
+    np.testing.assert_array_equal(bh.mask_at(0.99), [True, False])
+    with pytest.raises(ValueError, match="isn't a time the hook fired"):
+        bh.mask_at(0.985)
+    with pytest.raises(ValueError, match="cover 0.98 to 1 Gyr"):
+        bh.mask_at(1.01)
+
+
+def _flip_on_step(monkeypatch, step):
+    def scripted(state, component=None, **kw):
+        mask = np.ones(3, dtype=bool)
+        mask[0] = state.step < step
+        return mask
+    monkeypatch.setattr(StepState, 'bound_mask', scripted)
+
+
+def _run_with(bh):
+    # dt = 1e-3 from 0.3: summing dt would drift, so this checks the clocks agree.
+    sim = Sim(solver=None, t0=0.3)
+    sim.add_particles(np.zeros((3, 3)), np.zeros((3, 3)), np.ones(3), name='c')
+    sim.add_hook(bh)
+    sim.run(t_end=0.35, dt=1e-3, dt_out=1e-2, progress=False, monitors=False)
+    return sim
+
+
+def test_output_times_are_fire_times(monkeypatch):
+    _flip_on_step(monkeypatch, 25)
+    bh = BoundednessHook('c', eps=0.01, every=1)
+    sim = _run_with(bh)
+    np.testing.assert_array_equal(bh.fraction(sim.times), bh.fraction()[::10])
+    for t in sim.times:
+        assert sim.c.pos(t)[bh.mask_at(t)].shape == (3 - (t > 0.325), 3)
+
+
+def test_an_output_the_hook_did_not_fire_at_is_refused(monkeypatch):
+    _flip_on_step(monkeypatch, 25)
+    bh = BoundednessHook('c', eps=0.01, every=3)
+    sim = _run_with(bh)
+    bh.mask_at(sim.times[3])                  # step 30, a fire
+    with pytest.raises(ValueError, match="isn't a time the hook fired. The nearest is 0.309"):
+        bh.mask_at(sim.times[1])              # step 10, between fires 9 and 12
 
 
 # =============================================================================

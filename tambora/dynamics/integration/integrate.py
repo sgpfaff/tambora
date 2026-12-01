@@ -188,6 +188,11 @@ def _time_at(t0, dt, step):
     return t0 + step * dt
 
 
+def _t_slack(t):
+    """Round-off allowed when matching *t* to a recorded time [Gyr]."""
+    return 1e-12 + 1e-10 * abs(t)
+
+
 def _whole_steps(dt, t0, t_end):
     """Steps of dt that fit from t0 to t_end, and whether they reach t_end up to round-off."""
     ratio = (t_end - t0) / dt

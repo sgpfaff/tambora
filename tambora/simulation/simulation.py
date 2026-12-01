@@ -20,7 +20,7 @@ from ..dynamics import diagnostics
 from ..ic import ParticleSet
 from ..dynamics.integration import StepState
 from ..dynamics.integration.recorder import _MemoryRecorder
-from ..dynamics.integration.integrate import _check_dt_dt_out, _count_steps, _time_at
+from ..dynamics.integration.integrate import _check_dt_dt_out, _count_steps, _t_slack, _time_at
 from ..io.run_files import RUN_FILE, _FileRecorder, _snapshot_arrays, existing_run, read_run, snapshot_name
 import keyword
 
@@ -105,11 +105,6 @@ def _check_t0(t0):
     if not np.isfinite(t0):
         raise ValueError(f"t0 must be finite, got {t0}.")
     return float(t0)
-
-
-def _t_slack(t):
-    """Round-off allowed when matching *t* to an output time [Gyr]."""
-    return 1e-12 + 1e-10 * abs(t)
 
 
 def _check_output_dir(output_dir, name='output_dir'):
