@@ -162,8 +162,7 @@ class BoundednessHook(Hook):
         Parameters
         ----------
         t : float
-            Absolute simulation time [Gyr]. Times before the first fire return
-            ``initial_mask``; times after the last return the final state.
+            A time the hook fired [Gyr].
 
         Returns
         -------
@@ -172,92 +171,87 @@ class BoundednessHook(Hook):
             lines up with the component's own accessors::
 
                 sim.sat.pos(t)[bh.mask_at(t)]      # the bound particles at t
-
-        Notes
-        -----
-        * The mask is built by replaying a chronological transition log, so 
-        arbitrary times are allowed. However, note that boundedness can change
-        between fires so use the fire times (`bh.t`) when possible.
-
         """
-        return reconstruct_mask(self.initial_mask, self.events, t)
+        return reconstruct_mask(self.initial_mask, self.events, self._fire_time(t))
 
-    def history(self, times=None):
+    def history(self, t=None):
         """
         Bound mask at each of several times.
 
         Parameters
         ----------
-        times : sequence of float, optional
-            Absolute simulation times [Gyr]. Defaults to ``self.t``, the times
-            the hook fired. Arbitrary times are allowed; see ``mask_at`` for how they are resolved.
+        t : float or sequence of float, optional
+            Times the hook fired [Gyr]. Defaults to every fire.
 
         Returns
         -------
-        history : (len(times), n) bool array
-            Row *i* is the bound mask at ``times[i]``.
+        history : (len(t), n) bool array
+            Row *i* is the bound mask at ``t[i]``. One time gives one ``(n,)``
+            mask.
 
         Notes
         -----
         Each row replays the whole event log, so this costs
-        ``O(len(times) x len(events))`` which can be costly
+        ``O(len(t) x len(events))`` which can be costly
         for dense logs. Prefer ``n_bound``/``fraction`` when you only need a count, or
         ``mask_at`` when you only need one time.
         """
-        times = self.t if times is None else times
-        return np.array([self.mask_at(t) for t in times])
+        t = self.t if t is None else t
+        if np.ndim(t) == 0:
+            return self.mask_at(t)
+        return np.array([self.mask_at(ti) for ti in t])
 
-    def n_bound(self, times=None):
+    def n_bound(self, t=None):
         """
         Number of bound particles at each of several times.
 
         Parameters
         ----------
-        times : sequence of float, optional
-            Absolute simulation times [Gyr]. Defaults to ``self.t``.
+        t : float or sequence of float, optional
+            Times the hook fired [Gyr]. Defaults to every fire.
 
         Returns
         -------
-        n : (len(times),) int array
-            Bound particle count at each time. 
+        n : (len(t),) int array
+            Bound particle count at each time. One time gives one count.
             
         Notes
         -----
         * To convert to a bound *mass*, weight by the component's masses via ``mask_at``.
         """
-        return self.history(times).sum(axis=1)
+        return self.history(t).sum(axis=-1)
 
-    def n_unbound(self, times=None):
+    def n_unbound(self, t=None):
         """
         Number of unbound particles at each of several times.
 
         Parameters
         ----------
-        times : sequence of float, optional
-            Absolute simulation times [Gyr]. Defaults to ``self.t``.
+        t : float or sequence of float, optional
+            Times the hook fired [Gyr]. Defaults to every fire.
 
         Returns
         -------
-        n : (len(times),) int array
-            Unbound particle count at each time.
+        n : (len(t),) int array
+            Unbound particle count at each time. One time gives one count.
         """
-        return self.initial_mask.size - self.n_bound(times)
+        return self.initial_mask.size - self.n_bound(t)
 
-    def fraction(self, times=None):
+    def fraction(self, t=None):
         """
         Fraction of the component that is bound at each of several times.
 
         Parameters
         ----------
-        times : sequence of float, optional
-            Absolute simulation times [Gyr]. Defaults to ``self.t``.
+        t : float or sequence of float, optional
+            Times the hook fired [Gyr]. Defaults to every fire.
 
         Returns
         -------
-        f : (len(times),) float array
+        f : (len(t),) float array
             Bound fraction in [0, 1], relative to the component's **initial
             size** (the number of particles it was created with, not the
-            number bound at the first fire).
+            number bound at the first fire). One time gives one fraction.
 
         Notes
         -----
@@ -271,7 +265,7 @@ class BoundednessHook(Hook):
 
             plt.plot(bh.t, bh.fraction())
         """
-        return self.n_bound(times) / self.initial_mask.size
+        return self.n_bound(t) / self.initial_mask.size
 
     def release_time(self, t=None):
         """
@@ -281,7 +275,7 @@ class BoundednessHook(Hook):
         Parameters
         ----------
         t : float, optional
-            Query time. Defaults to the last fire.
+            A time the hook fired [Gyr]. Defaults to the last fire.
 
         Returns
         -------
@@ -290,7 +284,7 @@ class BoundednessHook(Hook):
             released. ``nan`` for particles bound at *t*. Particles already unbound at the
             start of the simulation get ``-inf``.
         """
-        t = self.t[-1] if t is None else t
+        t = self.t[-1] if t is None else self._fire_time(t)
         out = np.full(self.initial_mask.size, np.nan)
         out[~self.initial_mask] = -np.inf     # released before we were watching
         for e in self.events:
@@ -321,6 +315,20 @@ class BoundednessHook(Hook):
         if not lo - slack <= t <= hi + slack:
             raise ValueError(f"t={t} Gyr is outside the hook's fires, which cover {lo:g} to {hi:g} Gyr.")
         return float(times[np.argmin(np.abs(times - t))])
+
+    def _fire_time(self, t):
+        """The fire time *t* [Gyr] matches, as stored in ``self.t``."""
+        if isinstance(t, bool) or not isinstance(t, numbers.Real):
+            raise TypeError(f"t must be a time in Gyr. Got {type(t).__name__}.")
+        times = np.asarray(self.t)
+        i = int(np.argmin(np.abs(times - t)))
+        if abs(times[i] - t) <= _t_slack(t):
+            return self.t[i]
+        lo, hi = min(times[0], times[-1]), max(times[0], times[-1])     # dt < 0 runs backwards
+        if not lo <= t <= hi:
+            raise ValueError(f"t={t} Gyr is outside the hook's fires, which cover {lo:g} to {hi:g} Gyr.")
+        raise ValueError(f"t={t} Gyr isn't a time the hook fired. The nearest is {times[i]:.10g} Gyr. "
+                         f"Use t=bh.nearest_t({t}) to pick it.")
 
     def transition_times(self, direction=None):
         """
