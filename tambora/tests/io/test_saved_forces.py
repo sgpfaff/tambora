@@ -159,12 +159,12 @@ def test_save_with_run_false_holds_for_each_force_in_a_sum_and_only_for_them(tmp
     sim = _sim(output_dir=tmp_path / 'run')
     with warnings.catch_warnings():
         warnings.simplefilter('error')
-        sim.add_force(ExternalPotential(_ramp()) + _Drag() + ExternalPotential(_nfw()), save_with_run=False)
+        sim.add_force(ExternalPotential(_ramp()) + ExternalPotential(_nfw()), save_with_run=False)
     sim.add_force(gp.MiyamotoNagaiPotential(ro=8., vo=220.))
     sim.run(**RUN)
     assert [(f['label'], f['saved']) for f in read_run(tmp_path / 'run')['forces']] == [
         ('ExternalPotential(_TimeDependentAmplitudeWrapperPotential)', False), ('ExternalPotential(NFWPotential)', False),
-        ('ExternalPotential(MiyamotoNagaiPotential)', True), ('_Drag', False)]
+        ('ExternalPotential(MiyamotoNagaiPotential)', True)]
 
 
 @pytest.mark.parametrize("add", ['a potential', 'a force', 'a sum of forces'])

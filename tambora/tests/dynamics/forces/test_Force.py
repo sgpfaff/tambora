@@ -34,18 +34,10 @@ def test_an_external_force_without_acc_cannot_be_made():
 
 
 def test_the_root_has_only_what_every_force_shares():
-    for name in ('acc', '_eval_acc', '_dedup_key', '__add__'):
+    for name in ('acc', '_dedup_key', '__add__'):
         assert not hasattr(Force, name), name
     for name in ('save', 'load', 'save_problem'):
         assert hasattr(Force, name), name
-
-
-def test_eval_acc_forwards_the_full_state_to_acc():
-    # The integrator boundary always calls _eval_acc(pos, vel, mass, t); the base
-    # adapter passes it straight through to acc.
-    f = _Constant(2.0)
-    np.testing.assert_array_equal(f._eval_acc(_POS, _VEL, _MASS, _T),
-                                  f.acc(_POS, _VEL, _MASS, _T))
 
 
 def test_dedup_key_defaults_to_none_so_forces_opt_out():

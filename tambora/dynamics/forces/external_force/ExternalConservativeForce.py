@@ -23,10 +23,3 @@ class ExternalConservativeForce(ExternalForce):
 
     def acc_and_potential(self, pos: np.ndarray, t) -> Tuple[np.ndarray, np.ndarray]:
         return self.acc(pos, t), self.potential(pos, t)
-
-    def _eval_acc(self, pos, vel, mass, t):
-        return self.acc(pos, t)
-    def _eval_potential(self, pos, vel, mass, t):
-        return self.potential(pos, t)
-    def _eval_acc_and_potential(self, pos, vel, mass, t):
-        return self.acc_and_potential(pos, t)

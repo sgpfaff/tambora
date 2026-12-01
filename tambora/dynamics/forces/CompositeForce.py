@@ -22,11 +22,6 @@ class _CompositeMixin:
 
     def __init__(self, members: List[Force]):
         self.members = members
-    def _eval_acc(self, pos, vel, mass, t):
-        a = self.members[0]._eval_acc(pos, vel, mass, t)
-        for f in self.members[1:]:
-            a = a + f._eval_acc(pos, vel, mass, t)
-        return a
 
     # def _c_handle(self):
     #     # Return a single C handle iff every member has one. Building the
@@ -41,13 +36,13 @@ class _CompositeMixin:
 
 
 class _CompositePlain(_CompositeMixin, ExternalForce):
-    """Composite whose member set includes at least one non-conservative force."""
+    """Composite of external forces without a potential."""
     def acc(self, pos, vel, mass, t):
         if not self.members:
             return np.zeros_like(pos)
-        a = self.members[0]._eval_acc(pos, vel, mass, t)
+        a = self.members[0].acc(pos, vel, mass, t)
         for f in self.members[1:]:
-            a = a + f._eval_acc(pos, vel, mass, t)
+            a = a + f.acc(pos, vel, mass, t)
         return a
 
 class _CompositeConservative(_CompositeMixin, ExternalConservativeForce):
@@ -79,14 +74,16 @@ class _CompositeConservative(_CompositeMixin, ExternalConservativeForce):
 
 
 def CompositeForce(members: List[Force]) -> Force:
-    """Combine several external forces into one. Returned by :meth:`ExternalForce.__add__`.
+    """Combine external forces of one kind. Returned by :meth:`ExternalForce.__add__`.
 
-    The result is a :class:`_CompositeConservative` iff every member is an
-    :class:`~.ExternalConservativeForce` — otherwise a plain :class:`_CompositePlain`. This
-    means ``(NFW + DynFric).potential(state)`` is a clear ``AttributeError``
-    rather than a silent half-answer.
+    Forces with a potential (:class:`~.ExternalConservativeForce`) make a
+    :class:`_CompositeConservative`, and forces without one a :class:`_CompositePlain`.
     """
     flat = _flatten(members)
-    if all(isinstance(f, ExternalConservativeForce) for f in flat):
+    with_potential = [isinstance(f, ExternalConservativeForce) for f in flat]
+    if all(with_potential):
         return _CompositeConservative(flat)
-    return _CompositePlain(flat)
+    if not any(with_potential):
+        return _CompositePlain(flat)
+    raise TypeError("A force with a potential and one without can't be added together. "
+                    "Add each to the Sim with add_force.")

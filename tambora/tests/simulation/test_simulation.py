@@ -771,8 +771,6 @@ class CustomBaseForce(ExternalForce):
         ...
     def acc(self, pos, vel, mass, t):
         return np.sum(mass) * (pos + vel) + t
-    def _eval_acc(self, pos, vel, mass, t):
-        return self.acc(pos, vel, mass, t)
     
 def test_add_force_adds_BaseForce_to_base_ext_force():
     sim = Sim()
@@ -840,15 +838,6 @@ def test_external_ConservativeForce_contributes_to_potential():
     
     ground_truth_pot = ex_custom_conserv_force.potential(pos, t) * mass
     np.testing.assert_allclose(sim.compute_external_pot(t=t, return_internal=True), ground_truth_pot)
-
-def test_add_force_assigns_mixed_composite_correctly():
-    ex_custom_base_force = CustomBaseForce()
-    ex_custom_conserv_force = CustomConservForce()
-    ex_composite_force = ex_custom_base_force + ex_custom_conserv_force
-    sim = Sim()
-    sim.add_force(ex_composite_force)
-    assert ex_custom_conserv_force in sim._conserv_ext_force.members
-    assert ex_custom_base_force in sim._base_ext_force.members
 
 # --- duplicate external forces / potentials --------------------------------------------------- #
 

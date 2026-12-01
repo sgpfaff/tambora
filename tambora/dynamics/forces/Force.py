@@ -7,12 +7,11 @@ class Force(ABC):
 
     Forces come in two kinds:
 
-    * :class:`ExternalForce`: a field from outside that acts on each particle, e.g. a
-      galpy potential or drag. Called as ``acc(pos, vel, mass, t)``, and added with ``+``.
+    * :class:`ExternalForce`: a field from outside that acts on each particle, e.g. drag,
+      called as ``acc(pos, vel, mass, t)``, or a galpy potential, an
+      :class:`~.ExternalConservativeForce` called as ``acc(pos, t)``.
     * :class:`~.SelfGravityForce`: the particles' pull on each other, given to
       ``Sim(solver=...)``. Called as ``acc(pos, mass, eps)``.
-
-    An external force with a potential is an :class:`~.ExternalConservativeForce`.
 
     A force may be shared between Sims, so it shouldn't keep state between calls.
     """
@@ -39,10 +38,7 @@ class ExternalForce(Force):
 
     Subclass it for a force of your own, e.g. drag, with ``acc(pos, vel, mass, t)``.
 
-    The run calls :meth:`_eval_acc` with the full ``(pos, vel, mass, t)``. A subclass whose
-    ``acc`` takes less, e.g. ``acc(pos, t)`` for a potential, maps the call onto it.
-
-    External forces add with ``+``::
+    Forces of one kind add with ``+``: forces with a potential, or forces without one::
 
         combined = ExternalPotential(nfw) + ExternalPotential(disk)
     """
@@ -51,9 +47,6 @@ class ExternalForce(Force):
     def acc(self, pos: np.ndarray, vel: np.ndarray, mass: np.ndarray, t) -> np.ndarray:
         """Acceleration on each particle, shape ``(N, 3)``, internal units."""
         ...
-
-    def _eval_acc(self, pos: np.ndarray, vel: np.ndarray, mass: np.ndarray, t) -> np.ndarray:
-        return self.acc(pos, vel, mass, t)
 
     def _dedup_key(self):
         """Identity used by ``Sim.add_force`` to reject duplicates.

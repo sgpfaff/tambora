@@ -56,7 +56,7 @@ def test_the_default_acc_and_potential_really_does_sweep_twice():
     assert (s.acc_calls, s.pot_calls) == (1, 1)
 
 
-@pytest.mark.parametrize("name", ['_eval_acc', '_eval_potential', '_eval_acc_and_potential', '_dedup_key', '__add__'])
+@pytest.mark.parametrize("name", ['_dedup_key', '__add__'])
 def test_a_solver_has_none_of_the_external_force_calls(name):
     assert not hasattr(_CountingSolver(), name)
 
