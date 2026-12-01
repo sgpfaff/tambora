@@ -1,4 +1,4 @@
-"""Self-gravity solvers as :class:`InteractionForce` + :class:`Conservative` objects.
+"""Self-gravity solvers: the particles' pull on each other, as :class:`Force` objects.
 
 These wrap the C-extension gravity functions in the Force-object API used at
 the integrator boundary. Construction params (theta, kernel) are frozen
@@ -14,16 +14,17 @@ from typing import Tuple
 import numpy as np
 
 from ..Force import Force
-from ..Conservative import Conservative
 from .falcON import _falcON_gravity
 from .directSummation import _direct_summation_C, _direct_summation_py
 from abc import abstractmethod
 
-_NOT_A_FORCE = "A self-gravity solver isn't an external force."
+class SelfGravityForce(Force):
+    """Base class for self-gravity solvers.
 
-
-class SelfGravityForce(Force, Conservative):
-    """Base class for self-gravity solvers."""
+    A solver that doesn't use softening sets ``needs_softening = False``. Particles can
+    then be added without ``eps``, and the solver is given NaN or None for it.
+    """
+    needs_softening = True
 
     @abstractmethod
     def acc(self, pos: np.ndarray, mass: np.ndarray, eps=None) -> np.ndarray: ...
@@ -38,16 +39,6 @@ class SelfGravityForce(Force, Conservative):
         if eps is None:
             raise ValueError("No softening. Pass eps.")
         return eps
-
-    # Required by Force and Conservative, but a solver is never combined with forces.
-    def _eval_acc(self, pos, vel, mass, t):
-        raise TypeError(_NOT_A_FORCE)
-
-    def _eval_potential(self, pos, vel, mass, t):
-        raise TypeError(_NOT_A_FORCE)
-
-    def _eval_acc_and_potential(self, pos, vel, mass, t):
-        raise TypeError(_NOT_A_FORCE)
     
 
 class FalcON(SelfGravityForce):
@@ -130,9 +121,7 @@ class DirectSum(SelfGravityForce):
     
 class NullSelfGravity(SelfGravityForce):
     """No-op self-gravity. Used when self-gravity is disabled."""
-    def __init__(self):
-        self._zeros_array_3d = None
-        self._zeros_array_1d = None
+    needs_softening = False
 
     def save(self):
         return {}
@@ -142,12 +131,8 @@ class NullSelfGravity(SelfGravityForce):
         return cls()
 
     def acc(self, pos, mass, eps=None):
-        if self._zeros_array_3d is None:
-            self._zeros_array_3d = np.zeros_like(pos)
-        return self._zeros_array_3d
+        return np.zeros_like(pos)
     def potential(self, pos, mass, eps=None):
-        if self._zeros_array_1d is None:
-            self._zeros_array_1d = np.zeros(pos.shape[0])
-        return self._zeros_array_1d
+        return np.zeros(pos.shape[0])
     def acc_and_potential(self, pos, mass, eps=None):
         return self.acc(pos, mass), self.potential(pos, mass)

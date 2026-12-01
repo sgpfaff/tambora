@@ -1,12 +1,13 @@
 """
-Tests for the ``Force`` root class and ``NullForce``.
+Tests for the ``Force`` root class, ``ExternalForce`` and ``NullForce``.
 """
 
 import numpy as np
 import pytest
 
-from tambora.dynamics.forces import Force, NullForce
-from tambora.dynamics.forces.CompositeForce import _CompositePlain
+from tambora.dynamics import DirectSum, ExternalConservativeForce, ExternalPotential, FalcON, NullSelfGravity
+from tambora.dynamics.forces import ExternalForce, Force, NullForce
+from tambora.dynamics.forces.CompositeForce import _CompositeConservative, _CompositePlain
 
 
 _POS = np.array([[1., 2., 3.], [4., 5., 6.]])
@@ -15,7 +16,7 @@ _MASS = np.array([10., 20.])
 _T = 0.5
 
 
-class _Constant(Force):
+class _Constant(ExternalForce):
     """Minimal concrete Force: a fixed acceleration per particle."""
 
     def __init__(self, value=1.0):
@@ -27,18 +28,16 @@ class _Constant(Force):
 
 # --- Force: the base-class behaviour ------------------------------------------
 
-def test_force_cannot_be_instantiated():
-    # acc is abstract, so the root class is not usable on its own.
+def test_an_external_force_without_acc_cannot_be_made():
     with pytest.raises(TypeError):
-        Force()
+        ExternalForce()
 
 
-def test_eval_acc_forwards_the_full_state_to_acc():
-    # The integrator boundary always calls _eval_acc(pos, vel, mass, t); the base
-    # adapter passes it straight through to acc.
-    f = _Constant(2.0)
-    np.testing.assert_array_equal(f._eval_acc(_POS, _VEL, _MASS, _T),
-                                  f.acc(_POS, _VEL, _MASS, _T))
+def test_the_root_has_only_what_every_force_shares():
+    for name in ('acc', '_dedup_key', '__add__'):
+        assert not hasattr(Force, name), name
+    for name in ('save', 'load', 'save_problem'):
+        assert hasattr(Force, name), name
 
 
 def test_dedup_key_defaults_to_none_so_forces_opt_out():
@@ -68,9 +67,17 @@ def test_a_force_class_can_say_how_it_is_saved_and_loaded():
 
 def test_adding_two_forces_makes_a_composite():
     combined = _Constant(1.0) + _Constant(2.0)
-    assert isinstance(combined, Force)
+    assert isinstance(combined, ExternalForce)
     np.testing.assert_allclose(combined.acc(_POS, _VEL, _MASS, _T),
                                np.full_like(_POS, 3.0))
+
+
+@pytest.mark.parametrize("make", [lambda: _Constant() + DirectSum(), lambda: DirectSum() + _Constant(),
+                                  lambda: _Constant() + 1., lambda: 1. + _Constant()],
+                         ids=['force + solver', 'solver + force', 'force + number', 'number + force'])
+def test_only_external_forces_add(make):
+    with pytest.raises(TypeError, match="unsupported operand"):
+        make()
 
 
 # --- NullForce ----------------------------------------------------------------
@@ -126,3 +133,20 @@ def test_null_force_matches_an_empty_composite():
     np.testing.assert_array_equal(
         NullForce().acc(_POS, _VEL, _MASS, _T),
         _CompositePlain([]).acc(_POS, _VEL, _MASS, _T))
+
+
+def test_the_external_forces_are_external_and_the_solvers_are_not():
+    assert issubclass(ExternalForce, Force)
+    for cls in (ExternalConservativeForce, ExternalPotential, NullForce, _CompositePlain, _CompositeConservative):
+        assert issubclass(cls, ExternalForce), cls
+    for cls in (FalcON, DirectSum, NullSelfGravity):
+        assert issubclass(cls, Force) and not issubclass(cls, ExternalForce), cls
+
+
+def test_there_is_no_conservative_marker():
+    import tambora.dynamics
+    import tambora.dynamics.forces
+    for module in (tambora.dynamics, tambora.dynamics.forces):
+        assert not hasattr(module, 'Conservative'), module
+    for cls in (ExternalConservativeForce, FalcON, DirectSum, NullSelfGravity, _CompositeConservative):
+        assert not any(base.__name__ == 'Conservative' for base in cls.__mro__), cls

@@ -31,7 +31,7 @@ class TestOrbitConservationLaws:
                                             return_self_gravity_pot=False, return_self_gravity_acc=False)
         nsnaps, npart = vel_out.shape[:2]
         KE = 0.5 * np.sum(vel_out**2, axis=-1)  # (nsnaps, N)
-        PE = ext_force.potential(pos_out.reshape(-1, 3), np.zeros(nsnaps * npart), t=0).reshape(nsnaps, npart)
+        PE = ext_force.potential(pos_out.reshape(-1, 3), t=0).reshape(nsnaps, npart)
 
         cls.E_out = ((KE + PE).squeeze() * u.kpc**2/u.Gyr**2).to(u.km**2/u.s**2).value
         cls.Lz_out = (pos_out[...,0]*vel_out[...,1] - pos_out[...,1]*vel_out[...,0]).squeeze()
@@ -75,7 +75,7 @@ class TestOrbitIntegrationAgainstGalpy:
 
         nsnaps, npart = cls.vel_out.shape[:2]
         KE = 0.5 * np.sum(cls.vel_out**2, axis=-1)
-        PE = ext_force.potential(cls.pos_out.reshape(-1, 3), np.zeros(nsnaps * npart), t=0).reshape(nsnaps, npart)
+        PE = ext_force.potential(cls.pos_out.reshape(-1, 3), t=0).reshape(nsnaps, npart)
         cls.E_out = ((KE + PE).squeeze() * u.kpc**2/u.Gyr**2).to(u.km**2/u.s**2).value
         cls.Lz_out = (cls.pos_out[...,0]*cls.vel_out[...,1] - cls.pos_out[...,1]*cls.vel_out[...,0]).squeeze()
         
@@ -108,7 +108,7 @@ class TestOrbitIntegrationAgainstGalpy:
 
 # --- Time-dependent forces with a nonzero start time ------------------------------------
 
-from tambora.dynamics.forces import Force
+from tambora.dynamics.forces import ExternalForce
 from tambora.dynamics.forces.external_force import ExternalConservativeForce
 
 _G_FIELD = 3.0  # kpc / Gyr^3: field strength grows linearly in time, a(t) = G t x_hat
@@ -125,7 +125,7 @@ class _GrowingUniformField(ExternalConservativeForce):
         return -_G_FIELD * t * pos[:, 0]
 
 
-class _GrowingUniformBaseForce(Force):
+class _GrowingUniformBaseForce(ExternalForce):
     """The same field, routed through the non-conservative (base) force path."""
     def acc(self, pos, vel, mass, t):
         a = np.zeros_like(pos)
