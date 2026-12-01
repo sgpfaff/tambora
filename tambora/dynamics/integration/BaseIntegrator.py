@@ -2,8 +2,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Optional, Tuple
 import numpy as np
-from ..forces.Force import Force
-from ..forces.Conservative import Conservative
+from ..forces.Force import ExternalForce
+from ..forces.CompositeForce import _CompositeConservative
 from ..forces.self_gravity.SelfGravity import SelfGravityForce
 import numpy as np
 
@@ -39,8 +39,8 @@ class BaseIntegrator(ABC):
         t: float,
         dt: float,
         self_gravity_force: SelfGravityForce,
-        conserv_ext_force: Conservative,
-        base_external_force: Force,
+        conserv_ext_force: _CompositeConservative,
+        base_external_force: ExternalForce,
         eps=None,
         t_new=None,
     ) -> StepResult:
@@ -53,7 +53,7 @@ class BaseIntegrator(ABC):
         mass: np.ndarray,
         t,
         self_gravity_force: SelfGravityForce,
-        cons_ext_force: Conservative,
+        cons_ext_force: _CompositeConservative,
         eps=None,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Evaluate self-gravity and conservative external forces.

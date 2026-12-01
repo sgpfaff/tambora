@@ -1,4 +1,5 @@
-from ..forces import SelfGravityForce, Conservative, Force
+from ..forces import SelfGravityForce, ExternalForce
+from ..forces.CompositeForce import _CompositeConservative
 from .BaseIntegrator import BaseIntegrator, StepResult
 import math
 import numpy as np
@@ -12,8 +13,8 @@ import warnings
 def _runner(pos: np.ndarray, vel: np.ndarray, mass: np.ndarray, 
             integrator: BaseIntegrator, 
             self_gravity_force: Optional[SelfGravityForce], 
-            conserv_ext_force: Optional[Conservative],
-            base_ext_force: Optional[Force], t0: float,
+            conserv_ext_force: Optional[_CompositeConservative],
+            base_ext_force: Optional[ExternalForce], t0: float,
             t_end: float, dt: float, dt_out: float,
             return_self_gravity_pot: bool = True,
             return_self_gravity_acc: bool = True,
@@ -38,9 +39,9 @@ def _runner(pos: np.ndarray, vel: np.ndarray, mass: np.ndarray,
         Integrator class to use, inherited from BaseIntegrator.
     self_gravity_force : SelfGravity
         self-gravity solver class.
-    conserv_ext_forces: Conservative
+    conserv_ext_forces: _CompositeConservative
         Conservative external forces.
-    base_ext_forces : Force
+    base_ext_forces : ExternalForce
         Non-conservative external forces.
     t0 : float
         Start time of integration. Default is 0.0 Gyr.

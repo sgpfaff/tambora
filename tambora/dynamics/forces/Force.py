@@ -12,7 +12,7 @@ class Force(ABC):
     * :class:`~.SelfGravityForce`: the particles' pull on each other, given to
       ``Sim(solver=...)``. Called as ``acc(pos, mass, eps)``.
 
-    A force with a potential is also :class:`~.Conservative`.
+    An external force with a potential is an :class:`~.ExternalConservativeForce`.
 
     A force may be shared between Sims, so it shouldn't keep state between calls.
     """

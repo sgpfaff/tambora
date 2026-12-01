@@ -9,8 +9,8 @@ import numpy as np
 import warnings
 from .component import Component
 from ._view import _ParticleView
-from ..dynamics import (_runner, Force, ExternalForce, SelfGravityForce, FalcON, DirectSum, NullSelfGravity,
-                        Conservative, ExternalPotential, Leapfrog)
+from ..dynamics import (_runner, Force, ExternalForce, ExternalConservativeForce, SelfGravityForce, FalcON,
+                        DirectSum, NullSelfGravity, ExternalPotential, Leapfrog)
 from ..dynamics.integration import BaseIntegrator
 
 from ..dynamics import forces as _forces
@@ -495,7 +495,7 @@ class Sim(_ParticleView):
                 raise ValueError(
                     f"An equivalently-configured {type(_force).__name__} is already "
                     f"added; adding it again would double-count the field.")
-            if isinstance(_force, Conservative):
+            if isinstance(_force, ExternalConservativeForce):
                 self._conserv_ext_force = self._conserv_ext_force + _force
             else:
                 self._base_ext_force = self._base_ext_force + _force

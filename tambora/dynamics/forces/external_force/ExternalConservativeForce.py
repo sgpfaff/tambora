@@ -1,17 +1,19 @@
 from ..Force import ExternalForce
-from ..Conservative import Conservative
 from abc import abstractmethod
 from typing import Tuple
 import numpy as np
 
 
-class ExternalConservativeForce(ExternalForce, Conservative):
+class ExternalConservativeForce(ExternalForce):
     """External force derived from a fixed scalar potential.
 
     The field is imposed from outside the system, so both acceleration and
     potential are functions of position and time alone — independent of the
     particle ensemble's masses. Concrete examples: galpy potentials, the
     linear tidal field.
+
+    Its potential counts towards the energy, and the run evaluates it once per
+    step, at the drifted positions, since it doesn't depend on velocity.
     """
 
     @abstractmethod

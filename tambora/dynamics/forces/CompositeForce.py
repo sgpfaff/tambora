@@ -1,7 +1,6 @@
 from typing import List, Tuple
 import numpy as np
 from .Force import Force, ExternalForce
-from .Conservative import Conservative
 
 
 def _flatten(forces: List[Force]) -> List[Force]:
@@ -50,7 +49,7 @@ class _CompositePlain(_CompositeMixin, ExternalForce):
             a = a + f._eval_acc(pos, vel, mass, t)
         return a
 
-class _CompositeConservative(_CompositeMixin, Conservative, ExternalForce):
+class _CompositeConservative(_CompositeMixin, ExternalForce):
     """Composite of only-conservative members. Adds potential / one-pass path."""
     def acc(self, pos, mass, t):
         if not self.members:
@@ -89,12 +88,13 @@ class _CompositeConservative(_CompositeMixin, Conservative, ExternalForce):
 def CompositeForce(members: List[Force]) -> Force:
     """Combine several external forces into one. Returned by :meth:`ExternalForce.__add__`.
 
-    The result is a :class:`_CompositeConservative` iff every member is
-    :class:`~.Conservative` — otherwise a plain :class:`_CompositePlain`. This
+    The result is a :class:`_CompositeConservative` iff every member is an
+    :class:`~.ExternalConservativeForce` — otherwise a plain :class:`_CompositePlain`. This
     means ``(NFW + DynFric).potential(state)`` is a clear ``AttributeError``
     rather than a silent half-answer.
     """
+    from .external_force.ExternalConservativeForce import ExternalConservativeForce
     flat = _flatten(members)
-    if all(isinstance(f, Conservative) for f in flat):
+    if all(isinstance(f, ExternalConservativeForce) for f in flat):
         return _CompositeConservative(flat)
     return _CompositePlain(flat)

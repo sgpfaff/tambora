@@ -1,4 +1,4 @@
-"""Self-gravity solvers: the particles' pull on each other, as :class:`Force` + :class:`Conservative` objects.
+"""Self-gravity solvers: the particles' pull on each other, as :class:`Force` objects.
 
 These wrap the C-extension gravity functions in the Force-object API used at
 the integrator boundary. Construction params (theta, kernel) are frozen
@@ -14,12 +14,11 @@ from typing import Tuple
 import numpy as np
 
 from ..Force import Force
-from ..Conservative import Conservative
 from .falcON import _falcON_gravity
 from .directSummation import _direct_summation_C, _direct_summation_py
 from abc import abstractmethod
 
-class SelfGravityForce(Force, Conservative):
+class SelfGravityForce(Force):
     """Base class for self-gravity solvers."""
 
     @abstractmethod

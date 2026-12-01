@@ -149,3 +149,12 @@ def test_the_external_forces_are_external_and_the_solvers_are_not():
         assert issubclass(cls, ExternalForce), cls
     for cls in (FalcON, DirectSum, NullSelfGravity):
         assert issubclass(cls, Force) and not issubclass(cls, ExternalForce), cls
+
+
+def test_there_is_no_conservative_marker():
+    import tambora.dynamics
+    import tambora.dynamics.forces
+    for module in (tambora.dynamics, tambora.dynamics.forces):
+        assert not hasattr(module, 'Conservative'), module
+    for cls in (ExternalConservativeForce, FalcON, DirectSum, NullSelfGravity, _CompositeConservative):
+        assert not any(base.__name__ == 'Conservative' for base in cls.__mro__), cls
