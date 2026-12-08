@@ -31,10 +31,15 @@ class _ParticleView:
         view.flags.writeable = False
         return view
 
-    def _softening(self, everyone=False):
-        """These particles' softening (the whole Sim's, if *everyone*), as one number if shared."""
+    def _softening(self, everyone=False, needed=True):
+        """These particles' softening (the whole Sim's, if *everyone*), as one number if shared.
+
+        None if some isn't set and it isn't *needed*.
+        """
         eps = self._sim._eps if everyone else self._sim._eps[self._sl]
         if np.isnan(eps).any():
+            if not needed:
+                return None
             raise ValueError("Softening isn't set for every particle here. "
                              "Give it with add_particles(..., eps=...).")
         return float(eps[0]) if np.all(eps == eps[0]) else eps
@@ -61,7 +66,8 @@ class _ParticleView:
                             "or loop over sim.times.")
         of = sim if everyone else self
         compute = solver.potential if potential else solver.acc
-        result = compute(of.pos(index=i, return_internal=True), of.mass, of._softening())
+        result = compute(of.pos(index=i, return_internal=True), of.mass,
+                         of._softening(needed=solver.needs_softening))
         return result[self._sl] if everyone else result
 
     # --- Position Accessors -------------------------------------------------------------------
@@ -788,14 +794,14 @@ class _ParticleView:
         if i is not None:
             t_phys = self._sim._times[i]
             ext_pot = self._sim._conserv_ext_force.potential(
-                pos=self.pos(index=i, return_internal=True), mass=self.mass, t=t_phys)
+                pos=self.pos(index=i, return_internal=True), t=t_phys)
         else:
             warnings.warn("Computing external potential on-the-fly for multiple snapshots may be slow.")
             times = self._sim._times
             ext_pot = np.zeros((len(times), self.mass.shape[0]))
             for k, t_k in enumerate(times):
                 ext_pot[k] += self._sim._conserv_ext_force.potential(
-                    pos=self.pos(index=k, return_internal=True), mass=self.mass, t=t_k)
+                    pos=self.pos(index=k, return_internal=True), t=t_k)
         return self.mass * ext_pot
 
     # --- Kinetic Energy -----------------------------------------------------------------------
@@ -852,7 +858,7 @@ class _ParticleView:
             return np.stack([self.external_acc(index=k, return_internal=True) for k in range(len(self._sim._times))])
         t_phys = self._sim._times[i]
         pos, vel = self.pos(index=i, return_internal=True), self.vel(index=i, return_internal=True)
-        return (self._sim._conserv_ext_force.acc(pos=pos, mass=self.mass, t=t_phys)
+        return (self._sim._conserv_ext_force.acc(pos=pos, t=t_phys)
                 + self._sim._base_ext_force.acc(pos=pos, vel=vel, mass=self.mass, t=t_phys))
 
     @unit_handler('acceleration')

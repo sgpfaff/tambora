@@ -12,7 +12,7 @@ import tambora.simulation.simulation as simulation_module
 from galpy import potential as gp
 
 from tambora.dynamics import DirectSum, FalcON
-from tambora.dynamics.forces.Force import Force
+from tambora.dynamics.forces import ExternalForce
 from tambora.dynamics.hooks import Hook
 from tambora.io import run_files
 from tambora.io.run_files import RUN_FILE, _read_settings, _SnapshotArray, snapshot_name
@@ -157,7 +157,7 @@ def test_run_h5_holds_the_components_particles_and_run_settings(tmp_path):
             assert (f.attrs['step'], f.attrs['t']) == (step, sim.times[i])
 
 
-class _Drag(Force):
+class _Drag(ExternalForce):
     def acc(self, pos, vel, mass, t):
         return -0.1 * vel
 
