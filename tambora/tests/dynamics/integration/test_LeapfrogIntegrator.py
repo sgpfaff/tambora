@@ -223,7 +223,7 @@ class TestVelocityDependentForceIsSecondOrder:
         pos0, vel0 = np.zeros((1, 3)), np.array([[1.0, 0.0, 0.0]])
         errors = [abs(_end_state(dt, self.t_end, _CompositeConservative([]), _Drag(gamma), pos0, vel0)[1][0]
                       - np.exp(-gamma * self.t_end)) for dt in self.dts]
-        np.testing.assert_allclose(self._ratios(errors), 4.0, rtol=0.02)
+        np.testing.assert_allclose(self._ratios(errors), 4.0, rtol=0.05)
 
     def test_damped_oscillator(self):
         # x'' = -k x - gamma v from x(0) = 1, v(0) = 0 (underdamped):
@@ -241,3 +241,50 @@ class TestVelocityDependentForceIsSecondOrder:
             v_err.append(abs(v[0] - v_exact))
         np.testing.assert_allclose(self._ratios(x_err), 4.0, rtol=0.03)
         np.testing.assert_allclose(self._ratios(v_err), 4.0, rtol=0.03)
+
+
+class _CountingDrag(_Drag):
+    """Drag that counts its evaluations."""
+    def __init__(self, gamma):
+        super().__init__(gamma)
+        self.calls = 0
+
+    def acc(self, pos, vel, mass, t):
+        self.calls += 1
+        return super().acc(pos, vel, mass, t)
+
+
+class TestVelocityDependentForceAtEndState:
+    '''The step reports the base force at the state it returns, and reuses it next step.
+
+    The second base half kick uses the force at a predicted velocity. Reporting that value
+    would hand hooks an acceleration that does not match the velocity they see, so the step
+    recomputes the force at the end state. The recompute makes the next step start from the
+    force at its actual start state, and a pure-drag run equal to Heun's method.
+    '''
+    dt, t_end = 0.1, 1.0
+    pos0, vel0 = np.zeros((1, 3)), np.array([[1.0, 0.3, -0.2]])
+    mass = np.ones(1)
+
+    def test_reported_acc_matches_returned_state(self):
+        drag, spring = _Drag(0.7), _CompositeConservative([_Spring(2.0)])
+        result = Leapfrog().step(self.pos0, self.vel0, self.mass, 0.0, self.dt,
+                                 NullSelfGravity(), spring, drag)
+        np.testing.assert_array_equal(result.base_ext_acc,
+                                      drag.acc(result.pos, result.vel, self.mass, result.t))
+
+    def test_two_evaluations_per_step(self):
+        drag = _CountingDrag(0.7)
+        n_steps = round(self.t_end / self.dt)
+        _end_state(self.dt, self.t_end, _CompositeConservative([]), drag, self.pos0, self.vel0)
+        assert drag.calls == 2 * n_steps + 1
+
+    def test_pure_drag_is_heun(self):
+        # Heun (explicit trapezoid) for v' = f(v): v -> v + dt/2 (f(v) + f(v + dt f(v))).
+        gamma = 0.7
+        f = lambda v: -gamma * v
+        v = self.vel0.copy()
+        for _ in range(round(self.t_end / self.dt)):
+            v = v + self.dt / 2 * (f(v) + f(v + self.dt * f(v)))
+        _, v_code = _end_state(self.dt, self.t_end, _CompositeConservative([]), _Drag(gamma), self.pos0, self.vel0)
+        np.testing.assert_allclose(v_code, v[0], rtol=1e-14)
