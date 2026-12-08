@@ -11,7 +11,9 @@ be derived from booleans, so they are opted into with ``track=(...)`` and stored
 per fire.
 """
 
+import bisect
 import numbers
+import operator
 import numpy as np
 from .base import Hook
 from ..diagnostics import _check_solver, reconstruct_mask
@@ -295,26 +297,33 @@ class BoundednessHook(Hook):
         """
         if isinstance(t, bool) or not isinstance(t, numbers.Real):
             raise TypeError(f"t must be a number. Got {type(t).__name__}.")
-        times = np.asarray(self.t)
-        lo, hi = min(times[0], times[-1]), max(times[0], times[-1])     # dt < 0 runs backwards
+        lo, hi = min(self.t[0], self.t[-1]), max(self.t[0], self.t[-1])     # dt < 0 runs backwards
         slack = _t_slack(t)
         if not lo - slack <= t <= hi + slack:
             raise ValueError(f"t={t} Gyr is outside the hook's fires, which cover {lo:g} to {hi:g} Gyr.")
-        return float(times[np.argmin(np.abs(times - t))])
+        return float(self.t[self._nearest_fire(t)])
 
     def _fire_time(self, t):
         """The fire time *t* [Gyr] matches, as stored in ``self.t``."""
         if isinstance(t, bool) or not isinstance(t, numbers.Real):
             raise TypeError(f"t must be a time in Gyr. Got {type(t).__name__}.")
-        times = np.asarray(self.t)
-        i = int(np.argmin(np.abs(times - t)))
-        if abs(times[i] - t) <= _t_slack(t):
+        i = self._nearest_fire(t)
+        if abs(self.t[i] - t) <= _t_slack(t):
             return self.t[i]
-        lo, hi = min(times[0], times[-1]), max(times[0], times[-1])     # dt < 0 runs backwards
+        lo, hi = min(self.t[0], self.t[-1]), max(self.t[0], self.t[-1])     # dt < 0 runs backwards
         if not lo <= t <= hi:
             raise ValueError(f"t={t} Gyr is outside the hook's fires, which cover {lo:g} to {hi:g} Gyr.")
-        raise ValueError(f"t={t} Gyr isn't a time the hook fired. The nearest is {times[i]:.10g} Gyr. "
+        raise ValueError(f"t={t} Gyr isn't a time the hook fired. The nearest is {self.t[i]:.10g} Gyr. "
                          f"Use t=bh.nearest_t({t}) to pick it.")
+
+    def _nearest_fire(self, t):
+        """Position in ``self.t`` of the fire nearest *t* [Gyr], by bisection (fires are in order)."""
+        times = self.t
+        if times[-1] < times[0]:                                         # dt < 0 runs backwards
+            j = bisect.bisect_left(times, -t, key=operator.neg)
+        else:
+            j = bisect.bisect_left(times, t)
+        return min((k for k in (j - 1, j) if 0 <= k < len(times)), key=lambda k: abs(times[k] - t))
 
     def transition_times(self, direction=None):
         """

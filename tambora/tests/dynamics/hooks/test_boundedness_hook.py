@@ -424,6 +424,15 @@ def test_nearest_t_takes_one_number(t):
         bh.nearest_t(t)
 
 
+@pytest.mark.parametrize("dt", [1e-3, -1e-3])
+def test_nearest_t_matches_a_search_of_every_fire(dt):
+    bh = BoundednessHook('sat', eps=0.01, every=1)
+    bh.t = [0.3 + k * dt for k in range(1000)]           # as a run makes them
+    times = np.array(bh.t)
+    for t in np.random.default_rng(3).uniform(times.min(), times.max(), 500):
+        assert bh.nearest_t(t) == times[np.argmin(np.abs(times - t))]
+
+
 def test_nearest_t_on_fires_backwards_in_time():
     bh = _fired_at([1.0, 0.99, 0.98])
     assert bh.nearest_t(0.982) == 0.98
