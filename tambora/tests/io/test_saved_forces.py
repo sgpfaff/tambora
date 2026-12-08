@@ -159,12 +159,12 @@ def test_save_with_run_false_holds_for_each_force_in_a_sum_and_only_for_them(tmp
     sim = _sim(output_dir=tmp_path / 'run')
     with warnings.catch_warnings():
         warnings.simplefilter('error')
-        sim.add_force(ExternalPotential(_ramp()) + _Drag() + ExternalPotential(_nfw()), save_with_run=False)
+        sim.add_force(ExternalPotential(_ramp()) + ExternalPotential(_nfw()), save_with_run=False)
     sim.add_force(gp.MiyamotoNagaiPotential(ro=8., vo=220.))
     sim.run(**RUN)
     assert [(f['label'], f['saved']) for f in read_run(tmp_path / 'run')['forces']] == [
         ('ExternalPotential(_TimeDependentAmplitudeWrapperPotential)', False), ('ExternalPotential(NFWPotential)', False),
-        ('ExternalPotential(MiyamotoNagaiPotential)', True), ('_Drag', False)]
+        ('ExternalPotential(MiyamotoNagaiPotential)', True)]
 
 
 @pytest.mark.parametrize("add", ['a potential', 'a force', 'a sum of forces'])
@@ -249,7 +249,7 @@ def test_a_loaded_sim_has_the_runs_potentials_in_order_and_computes_as_the_run_d
         sim = Sim.load(tmp_path / 'run')
     assert [repr(f) for f in sim._conserv_ext_force.members] == [repr(f) for f in run._conserv_ext_force.members]
     for t in (0., 0.1):
-        np.testing.assert_array_equal(sim._conserv_ext_force.acc(POS, None, t), run._conserv_ext_force.acc(POS, None, t))
+        np.testing.assert_array_equal(sim._conserv_ext_force.acc(POS, t), run._conserv_ext_force.acc(POS, t))
     assert sim._not_saved == []
 
 
@@ -299,7 +299,7 @@ def test_a_run_written_before_forces_saved_themselves_loads_its_potentials(tmp_p
         sim = Sim.load(tmp_path / 'run')
     assert len(caught) == 1
     assert [repr(f) for f in sim._conserv_ext_force.members] == [repr(f) for f in run._conserv_ext_force.members]
-    np.testing.assert_array_equal(sim._conserv_ext_force.acc(POS, None, 0.1), run._conserv_ext_force.acc(POS, None, 0.1))
+    np.testing.assert_array_equal(sim._conserv_ext_force.acc(POS, 0.1), run._conserv_ext_force.acc(POS, 0.1))
 
 
 def test_such_a_run_names_a_backend_this_tambora_doesnt_have(tmp_path, monkeypatch):

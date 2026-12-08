@@ -1,6 +1,6 @@
 from typing import Optional
-from ..forces.Force import Force
-from ..forces.Conservative import Conservative
+from ..forces.Force import ExternalForce
+from ..forces.external_force import ExternalConservativeForce
 from ..forces.self_gravity import SelfGravityForce
 from .BaseIntegrator import BaseIntegrator, StepResult
 import dataclasses
@@ -21,8 +21,8 @@ class Leapfrog(BaseIntegrator):
         t: float,
         dt: float,
         self_gravity_force: SelfGravityForce,
-        conserv_ext_force: Conservative,
-        base_ext_force: Force,
+        conserv_ext_force: ExternalConservativeForce,
+        base_ext_force: ExternalForce,
         eps=None,
         t_new=None,
     ) -> StepResult:

@@ -9,8 +9,8 @@ import numpy as np
 import warnings
 from .component import Component
 from ._view import _ParticleView
-from ..dynamics import (_runner, Force, SelfGravityForce, FalcON, DirectSum, NullSelfGravity, Conservative,
-                        ExternalPotential, Leapfrog)
+from ..dynamics import (_runner, Force, ExternalForce, ExternalConservativeForce, SelfGravityForce, FalcON,
+                        DirectSum, NullSelfGravity, ExternalPotential, Leapfrog)
 from ..dynamics.integration import BaseIntegrator
 
 from ..dynamics import forces as _forces
@@ -390,9 +390,9 @@ class Sim(_ParticleView):
             raise ValueError(f"mass must be shape (N,), received {mass.shape}")
         if not (pos.shape[0] == vel.shape[0] == mass.shape[0]):
             raise ValueError(f"pos, vel, mass must have same number of particles, received {pos.shape[0]}, {vel.shape[0]}, {mass.shape[0]}.")
-        if eps is None and not isinstance(self._self_gravity_force, NullSelfGravity):
-            raise ValueError("Particles in a Sim with self-gravity need a softening. "
-                             "Give it with eps=..., or make the Sim with solver=None.")
+        if eps is None and self._self_gravity_force.needs_softening:
+            raise ValueError(f"{type(self._self_gravity_force).__name__} needs a softening for the particles. "
+                             "Give it with eps=..., or make the Sim with a solver that needs none, e.g. solver=None.")
         eps = np.full(pos.shape[0], np.nan) if eps is None else _check_eps(eps, pos.shape[0])
 
         # Build slice and append to flat arrays
@@ -447,8 +447,8 @@ class Sim(_ParticleView):
         RuntimeError
             If the simulation has already been run, or was made by ``Sim.load``.
         TypeError
-            If ``force`` is a self-gravity force, or is neither a force nor a potential
-            an installed backend can use.
+            If ``force`` is a self-gravity solver, a ``Force`` that isn't an
+            ``ExternalForce``, or neither a force nor a potential an installed backend can use.
         ValueError
             If this exact force instance is already added, or an equivalently
             configured force is already added (see the force's ``_dedup_key``).
@@ -480,14 +480,10 @@ class Sim(_ParticleView):
     def _add_force(self, force):
         def _assign_force(_force):
             if isinstance(_force, SelfGravityForce):
-                raise TypeError("The provided force is a self-gravity force, "
-                                "not an external force. Self-gravity forces are included"
-                                "in the run() method.")
-            if not isinstance(_force, Force):
-                raise TypeError(
-                    f"Expected a Force (Conservative or not) subclass, "
-                    f"got {type(_force).__name__!r}."
-                )
+                raise TypeError("A self-gravity solver isn't an external force. Give it as Sim(solver=...).")
+            if not isinstance(_force, ExternalForce):
+                raise TypeError(f"{type(_force).__name__} isn't an external force. "
+                                "Subclass ExternalForce for a force that acts on the particles.")
             # Dedup against forces already added. Rescanned per member so an
             # incoming composite carrying its own duplicate is caught too.
             existing = self._conserv_ext_force.members + self._base_ext_force.members
@@ -499,7 +495,7 @@ class Sim(_ParticleView):
                 raise ValueError(
                     f"An equivalently-configured {type(_force).__name__} is already "
                     f"added; adding it again would double-count the field.")
-            if isinstance(_force, Conservative):
+            if isinstance(_force, ExternalConservativeForce):
                 self._conserv_ext_force = self._conserv_ext_force + _force
             else:
                 self._base_ext_force = self._base_ext_force + _force
@@ -1541,10 +1537,10 @@ class Sim(_ParticleView):
                 raise RuntimeError("The run's self-gravity solver couldn't be loaded. "
                                    "Pass solver=... to make a Sim from it.")
         new = cls(solver=solver, output_dir=output_dir, t0=float(sim._times[i]))
-        if (not isinstance(new._self_gravity_force, NullSelfGravity)
-                and np.isnan(sim._eps).any()):
-            raise ValueError("Some of the Sim's particles have no softening, which self-gravity needs. "
-                             "Pass solver=None.")
+        if new._self_gravity_force.needs_softening and np.isnan(sim._eps).any():
+            raise ValueError(f"Some of the Sim's particles have no softening, which "
+                             f"{type(new._self_gravity_force).__name__} needs. "
+                             "Pass a solver that needs none, e.g. solver=None.")
         new._slices = dict(sim._slices)
         new._mass, new._eps = sim._mass.copy(), sim._eps.copy()
         new._init_pos, new._init_vel = sim._positions[i].copy(), sim._velocities[i].copy()

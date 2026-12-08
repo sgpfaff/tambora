@@ -2,8 +2,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Optional, Tuple
 import numpy as np
-from ..forces.Force import Force
-from ..forces.Conservative import Conservative
+from ..forces.Force import ExternalForce
+from ..forces.external_force import ExternalConservativeForce
 from ..forces.self_gravity.SelfGravity import SelfGravityForce
 import numpy as np
 
@@ -39,8 +39,8 @@ class BaseIntegrator(ABC):
         t: float,
         dt: float,
         self_gravity_force: SelfGravityForce,
-        conserv_ext_force: Conservative,
-        base_external_force: Force,
+        conserv_ext_force: ExternalConservativeForce,
+        base_external_force: ExternalForce,
         eps=None,
         t_new=None,
     ) -> StepResult:
@@ -53,7 +53,7 @@ class BaseIntegrator(ABC):
         mass: np.ndarray,
         t,
         self_gravity_force: SelfGravityForce,
-        cons_ext_force: Conservative,
+        cons_ext_force: ExternalConservativeForce,
         eps=None,
     ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Evaluate self-gravity and conservative external forces.
@@ -62,7 +62,7 @@ class BaseIntegrator(ABC):
         acc+potential entry point so falcON / direct summation don't sweep twice.
         """
         sg_acc, sg_pot = self_gravity_force.acc_and_potential(pos, mass, eps)
-        ext_acc = cons_ext_force.acc(pos, mass, t)
+        ext_acc = cons_ext_force.acc(pos, t)
         return sg_acc, sg_pot, ext_acc
     
     def reset(self):

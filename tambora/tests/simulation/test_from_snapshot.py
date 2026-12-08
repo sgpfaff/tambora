@@ -122,8 +122,8 @@ def test_particles_without_softening_need_a_new_sim_without_self_gravity():
     sim.add_particles(np.ones((2, 3)), np.zeros((2, 3)), np.ones(2), name='a')
     sim.run(**RUN, monitors=False)
     assert isinstance(Sim.from_snapshot(sim, index=-1)._self_gravity_force, NullSelfGravity)
-    with pytest.raises(ValueError, match=r"^Some of the Sim's particles have no softening, which "
-                                         r"self-gravity needs\. Pass solver=None\.$"):
+    with pytest.raises(ValueError, match=r"^Some of the Sim's particles have no softening, which DirectSum "
+                                         r"needs\. Pass a solver that needs none, e\.g\. solver=None\.$"):
         Sim.from_snapshot(sim, index=-1, solver=DirectSum())
 
 

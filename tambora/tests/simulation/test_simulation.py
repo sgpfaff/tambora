@@ -10,7 +10,7 @@ from tambora.ic import ParticleSet
 import numpy as np
 from tambora.units import G_INTERNAL
 from tambora.units import KMS_TO_KPCGYR
-from tambora.dynamics import DirectSum, FalcON, NullSelfGravity, Leapfrog
+from tambora.dynamics import DirectSum, FalcON, NullSelfGravity, Leapfrog, SelfGravityForce
 from tambora.dynamics.diagnostics import bound_mask
 from tambora.dynamics.hooks import Hook, ConservationMonitor, BoundednessHook
 import astropy.units as u
@@ -467,6 +467,17 @@ def test_run_without_a_solver_has_no_self_gravity_and_needs_no_softening():
     np.testing.assert_array_equal(sim.self_gravity(return_internal=True), 0.)
 
 
+def test_a_sim_without_a_solver_takes_more_particles_after_computing_self_gravity():
+    sim = Sim(solver=None)
+    sim.add_particles(COMP1_POS, COMP1_VEL, COMP1_MASS, name='a', eps=0.1)
+    assert sim.self_gravity(index=0).shape == COMP1_POS.shape
+    sim.add_particles(COMP2_POS, COMP2_VEL, COMP2_MASS, name='b', eps=0.1)
+    n = len(COMP1_MASS) + len(COMP2_MASS)
+    assert sim.self_gravity(index=0).shape == (n, 3)
+    sim.run(t_end=0.01, dt=0.01, dt_out=0.01, progress=False, monitors=False)
+    assert sim.pos().shape == (2, n, 3)
+
+
 def test_run_with_the_default_solver_is_what_run_with_falcon_was():
     default, named = _run_with_solver(), _run_with_solver(solver=FalcON())
     assert default._run_settings['self_gravity'] == named._run_settings['self_gravity']
@@ -479,9 +490,51 @@ def test_a_sim_with_a_solver_refuses_particles_without_softening(sim_kwargs, as_
     sim = Sim(**sim_kwargs)
     sim.add_particles(COMP1_POS, COMP1_VEL, COMP1_MASS, name='a', eps=0.1)
     particles = (ParticleSet(COMP2_POS, COMP2_VEL, COMP2_MASS),) if as_set else (COMP2_POS, COMP2_VEL, COMP2_MASS)
-    with pytest.raises(ValueError, match=r"need a softening. Give it with eps=..., or make the Sim with solver=None.$"):
+    solver = type(sim._self_gravity_force).__name__
+    with pytest.raises(ValueError, match=rf"^{solver} needs a softening for the particles\. Give it with eps=\.\.\., "
+                                         r"or make the Sim with a solver that needs none, e.g\. solver=None\.$"):
         sim.add_particles(*particles, name='b')
     assert list(sim._slices) == ['a'] and len(sim.mass) == len(sim.eps()) == COMP1_NPTS
+
+
+class _NoSoftening(SelfGravityForce):
+    """A solver that doesn't use softening: a uniform pull towards the origin."""
+    needs_softening = False
+
+    def __init__(self):
+        self.eps_given = []
+
+    def acc(self, pos, mass, eps=None):
+        self.eps_given.append(eps)
+        return -pos
+
+    def potential(self, pos, mass, eps=None):
+        self.eps_given.append(eps)
+        return 0.5 * np.sum(pos**2, axis=1)
+
+
+@pytest.mark.parametrize("make", [_NoSoftening, lambda: None], ids=['own solver', 'solver=None'])
+def test_a_solver_that_needs_no_softening_takes_particles_without_it(make):
+    solver = make()
+    sim = Sim(solver=solver)
+    sim.add_particles(COMP1_POS, COMP1_VEL, COMP1_MASS, name='a')
+    sim.add_particles(COMP2_POS, COMP2_VEL, COMP2_MASS, name='b', eps=0.1)
+    expected = -sim.pos(index=0, return_internal=True) if solver else 0.
+    np.testing.assert_allclose(sim.self_gravity(index=0, return_internal=True), expected)
+    np.testing.assert_allclose(sim.a.self_gravity(index=0, return_internal=True, include_all_components=False),
+                               expected[sim._slices['a']] if solver else 0.)
+    seen = []
+
+    class _Check(Hook):
+        def __call__(self, state):
+            seen.append(state.a.self_gravity(include_all_components=False))
+    sim.add_hook(_Check(every=1))
+    _quick_run(sim)
+    assert len(seen) == 2                          # a hook's call too
+    np.testing.assert_allclose(seen[0], expected[sim._slices['a']] if solver else 0.)
+    if solver:
+        assert None in solver.eps_given            # what an analysis call gives it
+    assert Sim.from_snapshot(sim, index=-1)._self_gravity_force is sim._self_gravity_force
 
 
 # --- softening ------------------------------------------------------------------------------ #
@@ -738,26 +791,28 @@ def test_add_force_rejects_what_is_neither_a_force_nor_a_potential(not_a_force, 
     with pytest.raises(TypeError, match=f"Can't use a {what} as an external potential"):
         sim.add_force(not_a_force)
 
-def test_add_force_rejects_a_non_force_inside_a_sum():
-    sim = Sim()
-    with pytest.raises(TypeError, match="Expected a Force"):
-        sim.add_force(CustomBaseForce() + 1.)
-
 def test_add_force_rejects_self_gravity():
     sim = Sim()
-    force = DirectSum()
-    with pytest.raises(TypeError, match="not an external force"):
-        sim.add_force(force)
+    with pytest.raises(TypeError, match=r"^A self-gravity solver isn't an external force\. Give it as Sim\(solver=\.\.\.\)\.$"):
+        sim.add_force(DirectSum())
 
-from tambora.dynamics import Force
+def test_add_force_rejects_a_force_that_isnt_external():
+    from tambora.dynamics import Force
+
+    class OldStyle(Force):
+        def acc(self, pos, vel, mass, t):
+            return np.zeros_like(pos)
+    with pytest.raises(TypeError, match=r"^OldStyle isn't an external force\. "
+                                        r"Subclass ExternalForce for a force that acts on the particles\.$"):
+        Sim().add_force(OldStyle())
+
+from tambora.dynamics import ExternalForce
 from tambora.units import KMS_TO_KPCGYR
-class CustomBaseForce(Force):
+class CustomBaseForce(ExternalForce):
     def __init__(self):
         ...
     def acc(self, pos, vel, mass, t):
         return np.sum(mass) * (pos + vel) + t
-    def _eval_acc(self, pos, vel, mass, t):
-        return self.acc(pos, vel, mass, t)
     
 def test_add_force_adds_BaseForce_to_base_ext_force():
     sim = Sim()
@@ -825,15 +880,6 @@ def test_external_ConservativeForce_contributes_to_potential():
     
     ground_truth_pot = ex_custom_conserv_force.potential(pos, t) * mass
     np.testing.assert_allclose(sim.compute_external_pot(t=t, return_internal=True), ground_truth_pot)
-
-def test_add_force_assigns_mixed_composite_correctly():
-    ex_custom_base_force = CustomBaseForce()
-    ex_custom_conserv_force = CustomConservForce()
-    ex_composite_force = ex_custom_base_force + ex_custom_conserv_force
-    sim = Sim()
-    sim.add_force(ex_composite_force)
-    assert ex_custom_conserv_force in sim._conserv_ext_force.members
-    assert ex_custom_base_force in sim._base_ext_force.members
 
 # --- duplicate external forces / potentials --------------------------------------------------- #
 
