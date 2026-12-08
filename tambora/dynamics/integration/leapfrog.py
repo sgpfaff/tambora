@@ -48,7 +48,10 @@ class Leapfrog(BaseIntegrator):
         vel = vel_half + a_cons_1 * dt / 2
 
         # --- base force half-kick ------------------------------------------------------
-        base_acc_new = base_ext_force.acc(pos_new, vel, mass, t_new)
+        # The base force may depend on the velocity this kick is still updating, so
+        # evaluate it at a prediction of the end velocity.
+        vel_star = vel + a_base_0 * dt / 2
+        base_acc_new = base_ext_force.acc(pos_new, vel_star, mass, t_new)
         self._last_base_acc = base_acc_new
         vel_new = vel + base_acc_new * dt / 2
         
