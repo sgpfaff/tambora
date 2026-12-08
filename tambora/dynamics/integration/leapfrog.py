@@ -7,7 +7,13 @@ import dataclasses
 import numpy as np
 
 class Leapfrog(BaseIntegrator):
-    """Kick-drift-kick leapfrog, second order."""
+    """Kick-drift-kick leapfrog, second order.
+
+    A velocity-dependent base force is evaluated at a predicted end-of-step velocity for
+    its second half kick, then recomputed at the end state for the step result and the
+    next step (GADGET-4, Springel et al. 2021, section 5.7.2; Phantom, Price et al. 2018,
+    section 2.3.1).
+    """
 
     def __init__(self):
         self._last_conserv_acc = None
@@ -48,9 +54,13 @@ class Leapfrog(BaseIntegrator):
         vel = vel_half + a_cons_1 * dt / 2
 
         # --- base force half-kick ------------------------------------------------------
-        base_acc_new = base_ext_force.acc(pos_new, vel, mass, t_new)
+        # The base force may depend on the velocity this kick is still updating, so
+        # evaluate it at a prediction of the end velocity, then recompute it at the
+        # end state for the step result and the next step.
+        vel_star = vel + a_base_0 * dt / 2
+        vel_new = vel + base_ext_force.acc(pos_new, vel_star, mass, t_new) * dt / 2
+        base_acc_new = base_ext_force.acc(pos_new, vel_new, mass, t_new)
         self._last_base_acc = base_acc_new
-        vel_new = vel + base_acc_new * dt / 2
         
         return StepResult(pos_new, vel_new, mass, t_new, 
                           sg_acc, sg_pot, conserv_ext_acc, base_acc_new)

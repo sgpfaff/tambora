@@ -168,3 +168,123 @@ class TestTimeDependentForceAtNonzeroT0:
             self.t0, t_end, self.dt, self.dt,
             return_self_gravity_pot=False, return_self_gravity_acc=False, progress=False)
         np.testing.assert_allclose(vel_out[-1, 0, 0], _G_FIELD / 2 * (t_end**2 - self.t0**2), rtol=1e-12)
+
+
+# --- Velocity-dependent forces --------------------------------------------------------
+
+class _Drag(ExternalForce):
+    """a = -gamma v, routed through the base (non-conservative) force path."""
+    def __init__(self, gamma):
+        self.gamma = gamma
+
+    def acc(self, pos, vel, mass, t):
+        return -self.gamma * vel
+
+
+class _Spring(ExternalConservativeForce):
+    """a = -k x, potential k x^2 / 2."""
+    def __init__(self, k):
+        self.k = k
+
+    def acc(self, pos, t):
+        return -self.k * pos
+
+    def potential(self, pos, t):
+        return 0.5 * self.k * np.sum(pos**2, axis=-1)
+
+
+def _end_state(dt, t_end, conserv, base, pos0, vel0):
+    """Position and velocity of a single particle at t_end, integrated with step dt."""
+    pos, vel, _, _, _ = _runner(
+        pos0, vel0, np.ones(1), Leapfrog(), NullSelfGravity(), conserv, base,
+        0.0, t_end, dt, t_end,
+        return_self_gravity_pot=False, return_self_gravity_acc=False, progress=False)
+    return pos[-1, 0], vel[-1, 0]
+
+
+class TestVelocityDependentForceIsSecondOrder:
+    '''Halving dt divides the error by 4 when the base force depends on velocity.
+
+    The base force's second half kick needs the force at the end velocity, which that kick
+    is still computing. Evaluating it at a predicted end velocity keeps the step second
+    order; evaluating it at the velocity after the gravity kicks (a half kick short) made
+    the step first order, and with pure drag exactly forward Euler.
+    '''
+    dts = np.array([0.1, 0.05, 0.025])
+    t_end = 1.0
+
+    def _ratios(self, errors):
+        errors = np.asarray(errors)
+        return errors[:-1] / errors[1:]
+
+    def test_pure_drag(self):
+        # v' = -gamma v from v(0) = 1: v(t) = e^(-gamma t).
+        gamma = 0.7
+        pos0, vel0 = np.zeros((1, 3)), np.array([[1.0, 0.0, 0.0]])
+        errors = [abs(_end_state(dt, self.t_end, _CompositeConservative([]), _Drag(gamma), pos0, vel0)[1][0]
+                      - np.exp(-gamma * self.t_end)) for dt in self.dts]
+        np.testing.assert_allclose(self._ratios(errors), 4.0, rtol=0.05)
+
+    def test_damped_oscillator(self):
+        # x'' = -k x - gamma v from x(0) = 1, v(0) = 0 (underdamped):
+        # x = e^(-gamma t/2) (cos wt + gamma/(2w) sin wt), v = -(k/w) e^(-gamma t/2) sin wt.
+        k, gamma = 2.0, 0.5
+        w = np.sqrt(k - gamma**2 / 4)
+        t = self.t_end
+        x_exact = np.exp(-gamma * t / 2) * (np.cos(w * t) + gamma / (2 * w) * np.sin(w * t))
+        v_exact = -(k / w) * np.exp(-gamma * t / 2) * np.sin(w * t)
+        pos0, vel0 = np.array([[1.0, 0.0, 0.0]]), np.zeros((1, 3))
+        x_err, v_err = [], []
+        for dt in self.dts:
+            x, v = _end_state(dt, t, _CompositeConservative([_Spring(k)]), _Drag(gamma), pos0, vel0)
+            x_err.append(abs(x[0] - x_exact))
+            v_err.append(abs(v[0] - v_exact))
+        np.testing.assert_allclose(self._ratios(x_err), 4.0, rtol=0.03)
+        np.testing.assert_allclose(self._ratios(v_err), 4.0, rtol=0.03)
+
+
+class _CountingDrag(_Drag):
+    """Drag that counts its evaluations."""
+    def __init__(self, gamma):
+        super().__init__(gamma)
+        self.calls = 0
+
+    def acc(self, pos, vel, mass, t):
+        self.calls += 1
+        return super().acc(pos, vel, mass, t)
+
+
+class TestVelocityDependentForceAtEndState:
+    '''The step reports the base force at the state it returns, and reuses it next step.
+
+    The second base half kick uses the force at a predicted velocity. Reporting that value
+    would hand hooks an acceleration that does not match the velocity they see, so the step
+    recomputes the force at the end state. The recompute makes the next step start from the
+    force at its actual start state, and a pure-drag run equal to Heun's method.
+    '''
+    dt, t_end = 0.1, 1.0
+    pos0, vel0 = np.zeros((1, 3)), np.array([[1.0, 0.3, -0.2]])
+    mass = np.ones(1)
+
+    def test_reported_acc_matches_returned_state(self):
+        drag, spring = _Drag(0.7), _CompositeConservative([_Spring(2.0)])
+        result = Leapfrog().step(self.pos0, self.vel0, self.mass, 0.0, self.dt,
+                                 NullSelfGravity(), spring, drag)
+        np.testing.assert_array_equal(result.base_ext_acc,
+                                      drag.acc(result.pos, result.vel, self.mass, result.t))
+
+    def test_two_evaluations_per_step(self):
+        drag = _CountingDrag(0.7)
+        n_steps = round(self.t_end / self.dt)
+        _end_state(self.dt, self.t_end, _CompositeConservative([]), drag, self.pos0, self.vel0)
+        assert drag.calls == 2 * n_steps + 1
+
+    def test_pure_drag_is_heun(self):
+        # Heun (explicit trapezoid) for v' = f(v): v -> v + dt/2 (f(v) + f(v + dt f(v))).
+        gamma = 0.7
+        f = lambda v: -gamma * v
+        v = self.vel0.copy()
+        for _ in range(round(self.t_end / self.dt)):
+            v = v + self.dt / 2 * (f(v) + f(v + self.dt * f(v)))
+        _, v_code = _end_state(self.dt, self.t_end, _CompositeConservative([]), _Drag(gamma), self.pos0, self.vel0)
+        np.testing.assert_allclose(v_code, v[0], rtol=1e-14)
